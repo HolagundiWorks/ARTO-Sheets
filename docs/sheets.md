@@ -9,6 +9,8 @@ DXF drawings and the `.artodb` database that the three ARTO apps share.
   corner to size.
 - **Name plate:** firm, client, project and north come from the project and its drawings; number, title, stage,
   revision and the people from the sheet. The firm's logo is the one chosen in ARTO Draft.
+- **Make sheet set:** adds a sheet for each floor plan, electrical and plumbing layout, section and elevation in the
+  folder's drawings, and a schedules sheet. Sheets already there are not made again.
 - **Issue PDF set:** writes a PDF of each chosen sheet and one of the set into
   `Issues\<revision> <date>` inside the project folder, and records the revision. Issued files are never overwritten.
 

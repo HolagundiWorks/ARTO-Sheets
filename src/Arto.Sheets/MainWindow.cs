@@ -81,6 +81,7 @@ internal sealed partial class MainWindow : Window
         }
         Command("folder--open", "Open project", Choose, null);
         Command("document--add", "New sheet", NewSheet, needsProject);
+        Command("document--add", "Make sheet set", MakeSet, needsProject);
         Command("floorplan", "Add drawing", () => Add(SheetItem.Plan), needsSheet);
         Command("list", "Add schedule", () => Add(SheetItem.Schedule), needsSheet);
         Command("category", "Add specifications", () => Add(SheetItem.Specifications), needsSheet);
@@ -241,6 +242,16 @@ internal sealed partial class MainWindow : Window
         project.Save(made);
         (sheet, chosen, version) = (made, -1, project.Version);
         Refresh();
+    });
+
+    private void MakeSet() => Try(() =>
+    {
+        var drawings = project!.Drawings();
+        if (drawings.Count == 0) throw new InvalidOperationException("The folder has no drawing yet. Save one from ARTO Draft into it.");
+        var made = drawings.SelectMany(d => SheetSet.Make(project, d)).ToList();
+        (sheet, chosen, version) = (made.FirstOrDefault() ?? sheet, -1, project.Version);
+        Refresh();
+        Say(made.Count == 0 ? "Every floor, layout and schedule has its sheet already." : $"{made.Count} sheets made.");
     });
 
     private void Change(Sheet to) => Try(() =>
