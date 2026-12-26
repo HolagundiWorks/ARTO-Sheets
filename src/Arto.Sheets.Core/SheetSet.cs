@@ -10,6 +10,23 @@ public static class SheetSet
 {
     private const string Paper = "A3";
 
+    // The largest usual scale at which what the sheet shows fits its box; zero, to fit, when none does.
+    private static double Fitting(Drawing drawing, string level, string tab)
+    {
+        var (was, at) = (drawing.CurrentLevel, drawing.Tab);
+        try
+        {
+            if (level.Length > 0) drawing.CurrentLevel = level;
+            drawing.Tab = tab;
+            var points = drawing.Entities.Where(e => drawing.Visible(e) && e is not XLineEntity).SelectMany(e => Arto.Cad.Plot.Extent(drawing, e)).ToList();
+            if (points.Count == 0) return 0;
+            var width = (points.Max(p => p.X) - points.Min(p => p.X)) * drawing.MetresPerUnit * 1000;
+            var height = (points.Max(p => p.Y) - points.Min(p => p.Y)) * drawing.MetresPerUnit * 1000;
+            return new double[] { 20, 25, 50, 75, 100, 150, 200, 250, 500 }.FirstOrDefault(s => width / s <= 314 && height / s <= 260);
+        }
+        finally { (drawing.CurrentLevel, drawing.Tab) = (was, at); }
+    }
+
     public static IReadOnlyList<Sheet> Make(ProjectFolder project, string drawingName)
     {
         var drawing = project.Drawing(drawingName);
@@ -31,7 +48,7 @@ public static class SheetSet
 
         // An A3 sheet inside its margin, left of the name plate.
         SheetItem Plan(string level, string tab, string caption) =>
-            new(SheetItem.Plan, drawingName, 12, 12, 318, 273) { Level = level, Tab = tab, Scale = 50, Caption = caption };
+            new(SheetItem.Plan, drawingName, 12, 12, 318, 273) { Level = level, Tab = tab, Scale = Fitting(drawing, level, tab), Caption = caption };
         bool Has(string level, string prefix) => drawing.Entities.Any(e => e.Layer.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && (level.Length == 0 || e.Level.Length == 0 || e.Level.Equals(level, StringComparison.OrdinalIgnoreCase)));
 
