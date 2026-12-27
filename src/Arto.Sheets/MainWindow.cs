@@ -69,6 +69,7 @@ internal sealed partial class MainWindow : Window
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.ColumnDefinitions.Add(new() { Width = new(240) });
         root.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         root.ColumnDefinitions.Add(new() { Width = new(264) });
@@ -92,8 +93,9 @@ internal sealed partial class MainWindow : Window
         Command("document--pdf", "Issue PDF set", Issue, needsProject);
         Command("upload", "Share", Share, needsProject);
         var menu = BuildMenu();
-        Grid.SetColumnSpan(menu, 3);
-        root.Children.Add(menu);
+        var top = Shell.Top(menu, Shell.PanelButton(true, () => Flip(leftShown!)), Shell.PanelButton(false, () => Flip(rightShown!)));
+        Grid.SetColumnSpan(top, 3);
+        root.Children.Add(top);
         Grid.SetRow(bar, 1);
         Grid.SetColumnSpan(bar, 3);
         root.Children.Add(bar);
@@ -123,11 +125,15 @@ internal sealed partial class MainWindow : Window
         root.Children.Add(scroll);
 
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        Grid.SetRow(status, 4);
+        var bottom = BuildCommandBar();
+        Grid.SetRow(bottom, 4);
+        Grid.SetColumn(bottom, 1);
+        root.Children.Add(bottom);
+        Grid.SetRow(status, 5);
         Grid.SetColumnSpan(status, 2);
         root.Children.Add(status);
         var zoomBar = BuildZoom();
-        Grid.SetRow(zoomBar, 4);
+        Grid.SetRow(zoomBar, 5);
         Grid.SetColumn(zoomBar, 1);
         Grid.SetColumnSpan(zoomBar, 2);
         zoomBar.HorizontalAlignment = HorizontalAlignment.Right;

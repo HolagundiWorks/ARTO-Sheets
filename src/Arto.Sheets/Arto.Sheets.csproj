@@ -18,6 +18,7 @@
     <ProjectReference Include="../Arto.Sheets.Core/Arto.Sheets.Core.csproj" />
     <!-- The icons, text sizes and marks are ARTO Draft's, so the two look alike. -->
     <Compile Include="../Arto.Cad/Icons.cs" Link="Icons.cs" />
+    <Compile Include="../Arto.Cad/Shell.cs" Link="Shell.cs" />
     <Compile Include="../Arto.Cad/CarbonIcons.g.cs" Link="CarbonIcons.g.cs" />
     <Compile Include="../Arto.Cad/TextSizes.cs" Link="TextSizes.cs" />
     <Page Include="../Arto.Cad/Marked.xaml" Link="Marked.xaml" />

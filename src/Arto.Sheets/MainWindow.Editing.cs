@@ -334,8 +334,9 @@ internal sealed partial class MainWindow
         // The panels, the project and the tabs answer from anywhere.
         Action? whole = (Held(VirtualKey.Control), args.Key) switch
         {
-            (false, VirtualKey.F4) => () => Flip(leftShown!),
-            (false, VirtualKey.F6) => () => Flip(rightShown!),
+            (true, VirtualKey.B) when !Held(VirtualKey.Menu) => () => Flip(leftShown!),
+            (true, VirtualKey.B) => () => Flip(rightShown!),
+            (true, VirtualKey.K) => () => command.Focus(FocusState.Keyboard),
             (true, VirtualKey.O) => Choose,
             (true, VirtualKey.N) when project is not null => NewSheet,
             (true, VirtualKey.W) when opened.Count > 0 => () => CloseTab(CurrentTab),

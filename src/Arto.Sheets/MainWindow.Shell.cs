@@ -38,6 +38,8 @@ internal sealed partial class MainWindow
             if (icon.Length > 0) item.Icon = Icons.Get(icon);
             item.Click += (_, _) => run();
             if (when is not null) menus.Add((item, when));
+            var named = $"{menu.Title}: {text.TrimEnd('…')}";
+            typed.Add(new(named, run, when));
             menu.Items.Add(item);
         }
         void Rule(MenuBarItem menu) => menu.Items.Add(new MenuFlyoutSeparator());
@@ -77,8 +79,8 @@ internal sealed partial class MainWindow
         Item(show, "Zoom out", () => Magnify(1 / 1.25, null), Open, "Ctrl+-");
         Item(show, "Fit the sheet", Fit, Open, "Ctrl+0");
         Rule(show);
-        leftShown = new ToggleMenuFlyoutItem { Text = "Drawing tree panel", IsChecked = true, KeyboardAcceleratorTextOverride = "F4" };
-        rightShown = new ToggleMenuFlyoutItem { Text = "Properties panel", IsChecked = true, KeyboardAcceleratorTextOverride = "F6" };
+        leftShown = new ToggleMenuFlyoutItem { Text = "Drawing tree panel", IsChecked = true, KeyboardAcceleratorTextOverride = "Ctrl+B" };
+        rightShown = new ToggleMenuFlyoutItem { Text = "Properties panel", IsChecked = true, KeyboardAcceleratorTextOverride = "Ctrl+Alt+B" };
         leftShown.Click += (_, _) => Panels();
         rightShown.Click += (_, _) => Panels();
         show.Items.Add(leftShown);
@@ -103,19 +105,8 @@ internal sealed partial class MainWindow
         foreach (var (item, when) in menus) item.IsEnabled = when();
     }
 
-    // The tab strip, with a button at each end that folds the panel on that side away.
     private TabView BuildTabs()
     {
-        Button Fold(string text, string name, Func<ToggleMenuFlyoutItem> of)
-        {
-            var button = new Button { Content = text, VerticalAlignment = VerticalAlignment.Center, Margin = new(4, 0, 4, 0) };
-            AutomationProperties.SetName(button, name);
-            ToolTipService.SetToolTip(button, name);
-            button.Click += (_, _) => Flip(of());
-            return button;
-        }
-        tabs.TabStripHeader = Fold("«", "Show or hide the drawing tree", () => leftShown!);
-        tabs.TabStripFooter = Fold("»", "Show or hide the properties", () => rightShown!);
         AutomationProperties.SetName(tabs, "Open sheets");
         tabs.SelectionChanged += (_, _) =>
         {
@@ -142,8 +133,6 @@ internal sealed partial class MainWindow
         if (rightPanel is not null) rightPanel.Visibility = right ? Visibility.Visible : Visibility.Collapsed;
         root.ColumnDefinitions[0].Width = new(left ? 240 : 0);
         root.ColumnDefinitions[2].Width = new(right ? 264 : 0);
-        if (tabs.TabStripHeader is Button fold) { fold.Content = leftShown!.IsChecked ? "«" : "»"; fold.IsEnabled = !designing; }
-        if (tabs.TabStripFooter is Button other) { other.Content = rightShown!.IsChecked ? "»" : "«"; other.IsEnabled = !designing; }
     }
 
     private string CurrentTab => designing ? DesignerTab : sheet?.Number ?? DesignerTab;

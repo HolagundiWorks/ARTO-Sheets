@@ -39,4 +39,5 @@ sheets look the same on another computer. Pick one per sheet under **Title block
 ## The window
 
 A menu bar holds every command. Each sheet opened from the tree has a tab (Ctrl+W closes it), and the designer has one
-too. The buttons at the ends of the tabs, or F4 and F6, fold away the drawing tree and the properties.
+too. The buttons at the ends of the menu row, or Ctrl+B and Ctrl+Alt+B, fold away the drawing tree and the properties.
+The command bar at the foot (Ctrl+K) runs any menu command, opens a sheet or places a view by typing part of its name.
