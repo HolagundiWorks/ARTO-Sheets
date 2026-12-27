@@ -3,6 +3,6 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Arto.Cad.Core/Arto.Cad.Core.csproj" />
+    <ProjectReference Include="../../draft/src/Arto.Cad.Core/Arto.Cad.Core.csproj" />
   </ItemGroup>
 </Project>

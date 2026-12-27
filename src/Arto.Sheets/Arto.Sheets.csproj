@@ -9,23 +9,23 @@
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <ApplicationIcon>../../assets/icon/arto.ico</ApplicationIcon>
+    <ApplicationIcon>../../draft/assets/icon/arto.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <Page Include="../../assets/theme/Carbon.WinUI.xaml" Link="Carbon.WinUI.xaml" />
+    <Page Include="../../draft/assets/theme/Carbon.WinUI.xaml" Link="Carbon.WinUI.xaml" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <ProjectReference Include="../Arto.Sheets.Core/Arto.Sheets.Core.csproj" />
     <!-- The icons, text sizes and marks are ARTO Draft's, so the two look alike. -->
-    <Compile Include="../Arto.Cad/Icons.cs" Link="Icons.cs" />
-    <Compile Include="../Arto.Cad/AutoPane.cs" Link="AutoPane.cs" />
-    <Compile Include="../Arto.Cad/PaneParts.cs" Link="PaneParts.cs" />
-    <Compile Include="../Arto.Cad/CarbonIcons.g.cs" Link="CarbonIcons.g.cs" />
-    <Compile Include="../Arto.Cad/TextSizes.cs" Link="TextSizes.cs" />
-    <Page Include="../Arto.Cad/Marked.xaml" Link="Marked.xaml" />
-    <Content Include="../../assets/fonts/NotoSans-*.ttf" Link="Assets/%(Filename)%(Extension)"
+    <Compile Include="../../draft/src/Arto.Cad/Icons.cs" Link="Icons.cs" />
+    <Compile Include="../../draft/src/Arto.Cad/AutoPane.cs" Link="AutoPane.cs" />
+    <Compile Include="../../draft/src/Arto.Cad/PaneParts.cs" Link="PaneParts.cs" />
+    <Compile Include="../../draft/src/Arto.Cad/CarbonIcons.g.cs" Link="CarbonIcons.g.cs" />
+    <Compile Include="../../draft/src/Arto.Cad/TextSizes.cs" Link="TextSizes.cs" />
+    <Page Include="../../draft/src/Arto.Cad/Marked.xaml" Link="Marked.xaml" />
+    <Content Include="../../draft/assets/fonts/NotoSans-*.ttf" Link="Assets/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../assets/icon/arto.ico" Link="Assets/arto.ico"
+    <Content Include="../../draft/assets/icon/arto.ico" Link="Assets/arto.ico"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Unpackaged Windows App SDK publish can omit the application's compiled XAML and PRI. -->
