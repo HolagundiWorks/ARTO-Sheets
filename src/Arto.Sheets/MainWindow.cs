@@ -25,9 +25,7 @@ internal sealed partial class MainWindow : Window
     private readonly Dictionary<TreeViewNode, Action> nodes = [];
     private readonly Image page = new() { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly StackPanel properties = new() { Spacing = 4, Padding = new(12) };
-    private readonly TextBlock status = new() { Padding = new(12, 2, 12, 2), TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly List<Button> needsProject = [];
-    private readonly List<Button> needsSheet = [];
+    private readonly TextBlock status = new() { TextTrimming = TextTrimming.CharacterEllipsis };
 
     private ProjectFolder? project;
     private Composer? composer;
@@ -56,88 +54,59 @@ internal sealed partial class MainWindow : Window
         else
         {
             Refresh();
-            Say("Open a project folder: the one that holds its drawings.");
+            Say("Open a project folder with Ctrl+O: the one that holds its drawings.");
         }
     }
 
     private void Build()
     {
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        root.ColumnDefinitions.Add(new() { Width = new(240) });
-        root.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        root.ColumnDefinitions.Add(new() { Width = new(264) });
-
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new(8, 4, 8, 4) };
-        void Command(string icon, string text, Action run, List<Button>? group)
-        {
-            var button = new Button { Content = Icons.Label(icon, text) };
-            AutomationProperties.SetName(button, text);
-            button.Click += (_, _) => run();
-            group?.Add(button);
-            bar.Children.Add(button);
-        }
-        Command("folder--open", "Open project", Choose, null);
-        Command("document--add", "New sheet", NewSheet, needsProject);
-        Command("document--add", "Make sheet set", MakeSet, needsProject);
-        Command("floorplan", "Add drawing", () => PlaceKind(SheetItem.Plan), needsSheet);
-        Command("list", "Add schedule", () => AddTable(SheetItem.Schedule), needsSheet);
-        Command("category", "Add specifications", () => AddTable(SheetItem.Specifications), needsSheet);
-        Command("document--add", "Add note", () => PlaceKind(SheetItem.Note), needsSheet);
-        Command("document--pdf", "Issue PDF set", Issue, needsProject);
-        Command("upload", "Share", Share, needsProject);
-        var menu = BuildMenu();
-        var top = Shell.Top(menu, Shell.PanelButton(true, () => Flip(leftShown!)), Shell.PanelButton(false, () => Flip(rightShown!)));
-        Grid.SetColumnSpan(top, 3);
-        root.Children.Add(top);
-        Grid.SetRow(bar, 1);
-        Grid.SetColumnSpan(bar, 3);
-        root.Children.Add(bar);
 
         AutomationProperties.SetName(tree, "Drawing tree");
         tree.ItemInvoked += (_, args) =>
         {
             if (args.InvokedItem is TreeViewNode node && nodes.TryGetValue(node, out var act)) act();
         };
-        var strip = BuildTabs();
-        Grid.SetRow(strip, 2);
-        Grid.SetColumnSpan(strip, 3);
-        root.Children.Add(strip);
-        var left = BuildLeft();
-        leftPanel = left;
-        Grid.SetRow(left, 3);
-        root.Children.Add(left);
-        BuildSheetView();
-        Grid.SetRow(view, 3);
-        Grid.SetColumn(view, 1);
-        root.Children.Add(view);
+        var menu = BuildMenu();
+        root.Children.Add(menu);
 
-        var scroll = new ScrollViewer { Content = properties };
-        rightPanel = scroll;
-        Grid.SetRow(scroll, 3);
-        Grid.SetColumn(scroll, 2);
-        root.Children.Add(scroll);
+        // As in ARTO Draft: one rounded frame holds the sheet, the tabs above it and the panes floating at its sides.
+        var frame = (Grid)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
+            <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="4,0,4,0" CornerRadius="8"
+                  BorderBrush="{ThemeResource EstiBorder}" BorderThickness="1" />
+            """);
+        var head = (Border)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
+            <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="{ThemeResource EstiLayer}"
+                    CornerRadius="7,7,0,0" Padding="0,4,0,0" />
+            """);
+        head.Child = BuildTabs();
+        drawing.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        drawing.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        drawing.Children.Add(head);
+        BuildSheetView();
+        Grid.SetRow(view, 1);
+        drawing.Children.Add(view);
+        frame.Children.Add(drawing);
+        // After the sheet, so that the panes float over it.
+        BuildPanes();
+        frame.Children.Add(leftHost!);
+        frame.Children.Add(rightHost!);
+        Grid.SetRow(frame, 1);
+        root.Children.Add(frame);
 
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        var bottom = BuildCommandBar();
-        Grid.SetRow(bottom, 4);
-        Grid.SetColumn(bottom, 1);
-        root.Children.Add(bottom);
-        Grid.SetRow(status, 5);
-        Grid.SetColumnSpan(status, 2);
-        root.Children.Add(status);
-        var zoomBar = BuildZoom();
-        Grid.SetRow(zoomBar, 5);
+        status.VerticalAlignment = VerticalAlignment.Center;
+        var foot = new Grid { ColumnSpacing = 12, Margin = new(8, 2, 8, 2) };
+        foot.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        foot.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        foot.Children.Add(status);
+        BuildZoom();
         Grid.SetColumn(zoomBar, 1);
-        Grid.SetColumnSpan(zoomBar, 2);
-        zoomBar.HorizontalAlignment = HorizontalAlignment.Right;
-        root.Children.Add(zoomBar);
+        foot.Children.Add(zoomBar);
+        Grid.SetRow(foot, 2);
+        root.Children.Add(foot);
     }
 
     private void Say(string text) => status.Text = text;
@@ -203,8 +172,6 @@ internal sealed partial class MainWindow : Window
     private void Refresh()
     {
         if (sheet is null || chosen >= sheet.Items.Count) chosen = -1;
-        foreach (var button in needsProject) button.IsEnabled = project is not null;
-        foreach (var button in needsSheet) button.IsEnabled = sheet is not null;
         Try(Tabs);
         view.Visibility = designing ? Visibility.Collapsed : Visibility.Visible;
         if (designer is not null) designer.Visibility = designing ? Visibility.Visible : Visibility.Collapsed;
@@ -496,7 +463,7 @@ internal sealed partial class MainWindow : Window
             return;
         }
         var (width, height) = Composer.Page(sheet.Paper, sheet.Portrait);
-        zoom = Math.Min((view.ActualWidth - 26) / width, (view.ActualHeight - 26) / height) * magnify;
+        zoom = Math.Min((view.ActualWidth - 110) / width, (view.ActualHeight - 26) / height) * magnify;
         zoomed.Text = magnify.ToString("0%", CultureInfo.InvariantCulture);
         // Sharp at the screen's own pixels, up to a picture it can still hold when looked at closely.
         var scale = Math.Min(zoom * (root.XamlRoot?.RasterizationScale ?? 1), 5000 / Math.Max(width, height));

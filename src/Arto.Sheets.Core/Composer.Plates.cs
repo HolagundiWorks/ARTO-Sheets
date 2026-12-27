@@ -19,15 +19,31 @@ public sealed partial class Composer
     private PlateTemplate? Template(Sheet sheet) => sheet.Plate.Length == 0 ? null
         : project.Plates().FirstOrDefault(t => t.Name.Equals(sheet.Plate, StringComparison.OrdinalIgnoreCase));
 
-    private void TemplatePlate(SKCanvas canvas, Sheet sheet, PlateTemplate template, SKRect frame)
+    private void TemplatePlate(SKCanvas canvas, Sheet sheet, PlateTemplate template, SKRect frame, List<(PlateRow Row, SKRect Box)>? placed = null)
     {
         using var rule = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.5f, Color = SKColors.Black };
-        var block = new Block(this, canvas, sheet, Plate(sheet), rule);
+        var block = new Block(this, canvas, sheet, Plate(sheet), rule) { Where = placed };
+        // A free box is opaque, so that it reads over a drawing; shapes under the words lie on that paper.
+        if (template.Layout == PlateTemplate.Free)
+        {
+            using var paper = new SKPaint { Color = SKColors.White };
+            foreach (var row in template.Rows) canvas.DrawRect(Placed(row, frame), paper);
+        }
+        foreach (var shape in template.Shapes.Where(s => !s.Front)) Shape(canvas, shape, frame);
         canvas.DrawRect(frame, rule);
         if (template.Layout == PlateTemplate.Free)
         {
-            foreach (var row in template.Rows) block.Box(Placed(row, frame), row);
+            foreach (var row in template.Rows)
+            {
+                placed?.Add((row, Placed(row, frame)));
+                block.Box(Placed(row, frame), row);
+            }
+            Front();
             return;
+        }
+        void Front()
+        {
+            foreach (var shape in template.Shapes.Where(s => s.Front)) Shape(canvas, shape, frame);
         }
         var table = template.Rows.Where(r => r.Foot && r.Field is not ("logo" or "north" or "revisions")).ToList();
         var stacked = template.Rows.Where(r => !table.Contains(r)).ToList();
@@ -49,12 +65,14 @@ public sealed partial class Composer
         {
             canvas.DrawLine(end, y, strip.Right, y, rule);
             block.Line(new SKRect(end, y, strip.Right, y + tall[i]), table[i]);
+            placed?.Add((table[i], new SKRect(end, y, strip.Right, y + tall[i])));
             y += tall[i];
         }
 
         if (!bottom)
         {
             block.Stack(new SKRect(strip.Left, strip.Top, strip.Right, top), stacked);
+            Front();
             return;
         }
         // Along the foot the other rows run in columns, a new one when one is full.
@@ -69,6 +87,59 @@ public sealed partial class Composer
             x = column.Right;
             if (left.Count > 0) canvas.DrawLine(x, strip.Top, x, strip.Bottom, rule);
         }
+        Front();
+    }
+
+    private static void Shape(SKCanvas canvas, PlateShape shape, SKRect frame)
+    {
+        var box = SKRect.Create(frame.Right - (float)shape.X * Mm, frame.Bottom - (float)shape.Y * Mm, (float)shape.W * Mm, (float)shape.H * Mm);
+        using var outline = new SKPathBuilder();
+        switch (shape.Kind)
+        {
+            case "Ellipse": outline.AddOval(box); break;
+            case "Rounded rectangle": outline.AddRoundRect(box, 3 * Mm, 3 * Mm); break;
+            case "Triangle":
+                outline.MoveTo(box.MidX, box.Top);
+                outline.LineTo(box.Right, box.Bottom);
+                outline.LineTo(box.Left, box.Bottom);
+                outline.Close();
+                break;
+            case "Line":
+                outline.MoveTo(box.Left, box.Top);
+                outline.LineTo(box.Right, box.Bottom);
+                break;
+            default: outline.AddRect(box); break;
+        }
+        using var path = outline.Detach();
+        using var paint = new SKPaint { IsAntialias = true };
+        SKColor? Colour(string name) => PlateShape.Colours.Where(c => c.Name == name).Select(c => (SKColor?)new SKColor(c.Argb)).FirstOrDefault();
+        if (shape.Kind != "Line" && Colour(shape.Fill) is { } fill)
+        {
+            paint.Color = fill;
+            canvas.DrawPath(path, paint);
+        }
+        if (shape.Weight > 0 && Colour(shape.Stroke) is { } stroke)
+        {
+            (paint.Color, paint.Style, paint.StrokeWidth) = (stroke, SKPaintStyle.Stroke, (float)shape.Weight);
+            canvas.DrawPath(path, paint);
+        }
+    }
+
+    /// <summary>The title block alone, on its frame, for the designer.</summary>
+    public IReadOnlyList<(PlateRow Row, SKRect Box)> DrawPlate(SKCanvas canvas, Sheet sheet, PlateTemplate template)
+    {
+        var placed = new List<(PlateRow, SKRect)>();
+        TemplatePlate(canvas, sheet, template, Frame(sheet.Paper, sheet.Portrait), placed);
+        return placed;
+    }
+
+    /// <summary>What a template takes up on a frame: its strip, or for free boxes what holds them all.</summary>
+    public static SKRect PlateArea(PlateTemplate template, SKRect frame)
+    {
+        if (template.Layout == PlateTemplate.Right) return new(frame.Right - (float)template.Width * Mm, frame.Top, frame.Right, frame.Bottom);
+        if (template.Layout == PlateTemplate.Bottom) return new(frame.Left, frame.Bottom - (float)template.Height * Mm, frame.Right, frame.Bottom);
+        var boxes = template.Rows.Select(row => Placed(row, frame)).ToList();
+        return boxes.Count == 0 ? frame : new(boxes.Min(b => b.Left), boxes.Min(b => b.Top), boxes.Max(b => b.Right), boxes.Max(b => b.Bottom));
     }
 
     /// <summary>Where a free box stands on a frame.</summary>
@@ -86,6 +157,8 @@ public sealed partial class Composer
     private sealed class Block(Composer composer, SKCanvas canvas, Sheet sheet, Drawing drawing, SKPaint rule)
     {
         private const float Pad = 1.5f * Mm;
+        // Where each row was drawn, when that is asked for.
+        public List<(PlateRow Row, SKRect Box)>? Where { get; init; }
 
         private string Value(PlateRow row) => row.Field switch
         {
@@ -110,10 +183,17 @@ public sealed partial class Composer
         /// <summary>A ruled box of its own.</summary>
         public void Box(SKRect box, PlateRow row)
         {
-            // An opaque box, so that it reads over a drawing.
-            using var paper = new SKPaint { Color = SKColors.White };
-            canvas.DrawRect(box, paper);
             canvas.DrawRect(box, rule);
+            // A shallow box has no room for the label over the value, so the two stand side by side.
+            var needed = (string.IsNullOrEmpty(row.Label) ? 0 : 7 * 1.3f) + (float)row.Size * 1.35f;
+            if (row.Field is not ("logo" or "north" or "revisions") && box.Height < needed)
+            {
+                canvas.Save();
+                canvas.ClipRect(box);
+                Line(box, row);
+                canvas.Restore();
+                return;
+            }
             canvas.Save();
             canvas.ClipRect(box);
             var y = box.Top;
@@ -163,6 +243,7 @@ public sealed partial class Composer
                     Put(row.Label!, x, y, 7, false, room);
                 }
                 y = Content(new SKRect(x, y, x + room, y + content), row);
+                Where?.Add((row, new SKRect(area.Left, y - height, area.Right, y)));
                 count++;
             }
             if (ruled && y + Pad < area.Bottom) canvas.DrawLine(area.Left, y + Pad, area.Right, y + Pad, rule);

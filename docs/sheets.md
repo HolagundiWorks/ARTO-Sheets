@@ -27,11 +27,23 @@ To send drawings with a logged transmittal, use Transmittals in ARTO.
 ## Title blocks
 
 **Design title blocks** opens the designer in a tab. A block is a strip down the right of the sheet (40 to 150 mm
-wide), a strip along its foot (20 to 100 mm high, with the ruled table at its right end) or free boxes, dragged and
-resized on the preview or set in millimetres from the frame's right and foot. Choose its rows:
-the firm's logo and details, the client and project, the drawing's particulars, a revision
-table, the north point or your own words. Each row has a label, lettering size and bold, and stands either at the top or
-in the ruled table. The sheet is shown beside as it will look.
+wide), a strip along its foot (20 to 100 mm high, with the ruled table at its right end) or free boxes. Its rows are the
+firm's logo and details, the client and project, the drawing's particulars, a revision table, the north point or your
+own words. Rectangles, rounded rectangles, ellipses, triangles and lines can be added, each with a fill, line colour and
+line weight.
+
+The canvas shows the block alone between two millimetre rulers, counted from the frame's lower right corner.
+
+- Drag an item from the list onto the block. Dragging a row of a strip turns its rows into free boxes.
+- Click chooses; Ctrl or Shift+click adds or removes; a box drawn over empty canvas chooses what it touches.
+- **Arrange**, also on the right button, brings to front, sends to back, aligns, distributes, duplicates (Ctrl+D) and
+  deletes (Del). **Align to** chooses the selection, the item chosen first or the block; one item alone is aligned to
+  the block.
+- The arrow keys move the selection 1 mm, or 10 mm with Shift. Ctrl held while dragging keeps to one direction, and Esc
+  gives up a drag or chooses nothing.
+- Ctrl+Z and Ctrl+Y, also under **Edit**, undo and redo.
+- Pull a reference line from a ruler and drag it back to remove it. Items snap to the lines, the frame and each other.
+- The wheel zooms, the middle button pans and **Fit view** shows the whole block.
 
 A saved template goes into your library, so it is offered in every project, and into the project that uses it, so its
 sheets look the same on another computer. Pick one per sheet under **Title block**; **Usual** is the built-in layout.
@@ -39,5 +51,4 @@ sheets look the same on another computer. Pick one per sheet under **Title block
 ## The window
 
 A menu bar holds every command. Each sheet opened from the tree has a tab (Ctrl+W closes it), and the designer has one
-too. The buttons at the ends of the menu row, or Ctrl+B and Ctrl+Alt+B, fold away the drawing tree and the properties.
-The command bar at the foot (Ctrl+K) runs any menu command, opens a sheet or places a view by typing part of its name.
+too. The drawing tree and the sheet's properties are panes over the canvas that open under the pointer.

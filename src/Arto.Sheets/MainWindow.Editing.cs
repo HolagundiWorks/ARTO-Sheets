@@ -22,9 +22,10 @@ internal sealed partial class MainWindow
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         ZoomMode = ZoomMode.Disabled, IsTabStop = true
     };
-    private readonly Grid desk = new() { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gainsboro), Padding = new(12) };
+    private readonly Grid desk = new() { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gainsboro), Padding = new(48, 12, 48, 12) };
     private readonly ListView offers = new() { SelectionMode = ListViewSelectionMode.Single, CanDragItems = true };
     private readonly TextBlock zoomed = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 40 };
+    private readonly StackPanel zoomBar = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
     private IReadOnlyList<(string Label, SheetItem Item)> offered = [];
     private double magnify = 1;
     private (Point From, double X, double Y)? pan;
@@ -65,34 +66,25 @@ internal sealed partial class MainWindow
         root.PreviewKeyDown += Keys;
     }
 
-    private Grid BuildLeft()
+    // The list of views and notes: dragged onto the sheet, or added by a double click, Enter or Add drawing.
+    private void Offered()
     {
-        var left = new Grid();
-        left.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        left.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        left.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var heading = TextSizes.SectionText("Drag onto the sheet");
-        heading.Margin = new(12, 4, 12, 4);
         AutomationProperties.SetName(offers, "Views and notes");
-        // Dragged onto the sheet, or added by a double click, Enter or Add drawing.
         offers.DragItemsStarting += (_, args) =>
         {
             args.Data.SetText(offers.Items.IndexOf(args.Items[0]).ToString(CultureInfo.InvariantCulture));
             args.Data.RequestedOperation = DataPackageOperation.Copy;
+            // The pane stays while something is carried out of it.
+            leftHost!.Hold(offerSection);
         };
+        offers.DragItemsCompleted += (_, _) => leftHost!.Hold(null);
         offers.DoubleTapped += (_, _) => Place(offers.SelectedIndex, null);
         offers.KeyDown += (_, args) => { if (args.Key == VirtualKey.Enter) Place(offers.SelectedIndex, null); };
-        Grid.SetRow(heading, 1);
-        Grid.SetRow(offers, 2);
-        left.Children.Add(tree);
-        left.Children.Add(heading);
-        left.Children.Add(offers);
-        return left;
     }
 
     private StackPanel BuildZoom()
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new(8, 2, 8, 2) };
+        var bar = zoomBar;
         void Step(string text, string name, Action run)
         {
             var button = new Button { Content = text };
@@ -334,9 +326,6 @@ internal sealed partial class MainWindow
         // The panels, the project and the tabs answer from anywhere.
         Action? whole = (Held(VirtualKey.Control), args.Key) switch
         {
-            (true, VirtualKey.B) when !Held(VirtualKey.Menu) => () => Flip(leftShown!),
-            (true, VirtualKey.B) => () => Flip(rightShown!),
-            (true, VirtualKey.K) => () => command.Focus(FocusState.Keyboard),
             (true, VirtualKey.O) => Choose,
             (true, VirtualKey.N) when project is not null => NewSheet,
             (true, VirtualKey.W) when opened.Count > 0 => () => CloseTab(CurrentTab),

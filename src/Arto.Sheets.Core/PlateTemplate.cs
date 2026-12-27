@@ -18,6 +18,31 @@ public sealed record PlateRow(string Field, string Label = "", string Text = "",
     public double H { get; init; }
 }
 
+/// <summary>A reference line of the designer: across the block, that far above the frame's foot, or down it, that far in from
+/// the frame's right. Millimetres, so that it keeps its place on any paper, as the boxes do.</summary>
+public sealed record PlateGuide(bool Across, double At);
+
+/// <summary>A geometric shape of the block. X and Y are its left and top edges, in from the frame's right and up from its
+/// foot, as a box's are; a line runs from that corner to the opposite one. Colours are named; empty for none.</summary>
+public sealed record PlateShape(string Kind, double X, double Y, double W, double H)
+{
+    public string Fill { get; init; } = "";
+    public string Stroke { get; init; } = "Black";
+    public double Weight { get; init; } = 0.5;
+    /// <summary>Over the words; otherwise under them.</summary>
+    public bool Front { get; init; }
+
+    public static readonly IReadOnlyList<string> Kinds = ["Rectangle", "Rounded rectangle", "Ellipse", "Triangle", "Line"];
+    /// <summary>The colours offered, from the Carbon palette.</summary>
+    public static readonly IReadOnlyList<(string Name, uint Argb)> Colours =
+    [
+        ("Black", 0xFF161616), ("White", 0xFFFFFFFF), ("Gray 10", 0xFFF4F4F4), ("Gray 30", 0xFFC6C6C6), ("Gray 50", 0xFF8D8D8D),
+        ("Gray 70", 0xFF525252), ("Blue 20", 0xFFD0E2FF), ("Blue 60", 0xFF0F62FE), ("Blue 80", 0xFF002D9C), ("Cyan 50", 0xFF1192E8),
+        ("Teal 50", 0xFF009D9A), ("Green 50", 0xFF24A148), ("Yellow 30", 0xFFF1C21B), ("Red 60", 0xFFDA1E28),
+        ("Magenta 50", 0xFFEE5396), ("Purple 60", 0xFF8A3FFC)
+    ];
+}
+
 /// <summary>A title block: a strip down the right of the sheet or along its foot, or boxes placed freely. Millimetres.</summary>
 // Down the right, Width is the strip's. Along the foot, Height is, and Width that of the ruled table at its right end.
 public sealed record PlateTemplate(string Name, double Width, IReadOnlyList<PlateRow> Rows)
@@ -28,6 +53,10 @@ public sealed record PlateTemplate(string Name, double Width, IReadOnlyList<Plat
     public static readonly IReadOnlyList<string> Layouts = [Right, Bottom, Free];
     public string Layout { get; init; } = Right;
     public double Height { get; init; } = 40;
+    public IReadOnlyList<PlateGuide> Guides { get; init; } = [];
+    public const int MostGuides = 100;
+    public IReadOnlyList<PlateShape> Shapes { get; init; } = [];
+    public const int MostShapes = 100;
 
     /// <summary>The same rows as free boxes; those without a place are stacked up from the foot at the right.</summary>
     public PlateTemplate Freed()
@@ -90,7 +119,22 @@ public sealed record PlateTemplate(string Name, double Width, IReadOnlyList<Plat
             if ((row.Label ?? "").Length > NameLength || (row.Text ?? "").Length > TextLength)
                 throw new InvalidOperationException($"A label holds {NameLength} characters and your own words {TextLength}.");
         }
-        return this with { Name = name };
+        var guides = Guides ?? [];
+        if (guides.Count > MostGuides || guides.Any(g => g is null || !(g.At >= -1000 && g.At <= 2000)))
+            throw new InvalidOperationException($"A title block has up to {MostGuides} reference lines.");
+        var shapes = Shapes ?? [];
+        if (shapes.Count > MostShapes) throw new InvalidOperationException($"A title block has up to {MostShapes} shapes.");
+        foreach (var shape in shapes)
+        {
+            if (shape is null || !PlateShape.Kinds.Contains(shape.Kind)) throw new InvalidOperationException("That is not a shape a title block can hold.");
+            if (!(shape.W is >= 0 and <= 1200 && shape.H is >= 0 and <= 900 && shape.W + shape.H > 0 && shape.X is >= -100 and <= 1300 && shape.Y is >= -100 and <= 1000))
+                throw new InvalidOperationException("A shape has a size and stands on the sheet.");
+            if (!(shape.Weight is >= 0 and <= 12)) throw new InvalidOperationException("A shape's line is 0 to 12 points thick.");
+            foreach (var colour in new[] { shape.Fill, shape.Stroke })
+                if (!string.IsNullOrEmpty(colour) && !PlateShape.Colours.Any(c => c.Name == colour))
+                    throw new InvalidOperationException($"{colour} is not one of the title block colours.");
+        }
+        return this with { Name = name, Guides = guides, Shapes = shapes };
     }
 }
 

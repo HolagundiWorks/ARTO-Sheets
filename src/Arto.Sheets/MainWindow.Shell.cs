@@ -18,9 +18,10 @@ internal sealed partial class MainWindow
     };
     private readonly List<string> opened = [];
     private readonly List<(MenuFlyoutItem Item, Func<bool> When)> menus = [];
-    private FrameworkElement? leftPanel, rightPanel;
+    private readonly Grid drawing = new();
+    private AutoPane? leftHost, rightHost;
+    private PaneSection? treeSection, offerSection, sheetSection;
     private FrameworkElement? designer;
-    private ToggleMenuFlyoutItem? leftShown, rightShown;
     private bool designing, tabbing;
 
     private MenuBar BuildMenu()
@@ -38,8 +39,6 @@ internal sealed partial class MainWindow
             if (icon.Length > 0) item.Icon = Icons.Get(icon);
             item.Click += (_, _) => run();
             if (when is not null) menus.Add((item, when));
-            var named = $"{menu.Title}: {text.TrimEnd('…')}";
-            typed.Add(new(named, run, when));
             menu.Items.Add(item);
         }
         void Rule(MenuBarItem menu) => menu.Items.Add(new MenuFlyoutSeparator());
@@ -62,8 +61,8 @@ internal sealed partial class MainWindow
         Item(file, "Exit", Close);
 
         var edit = Add("Edit");
-        Item(edit, "Undo", () => TakeBack(false), () => !designing && done.Count > 0, "Ctrl+Z");
-        Item(edit, "Redo", () => TakeBack(true), () => !designing && undone.Count > 0, "Ctrl+Y");
+        Item(edit, "Undo", () => { if (designing) designerBack?.Invoke(false); else TakeBack(false); }, () => designing || done.Count > 0, "Ctrl+Z");
+        Item(edit, "Redo", () => { if (designing) designerBack?.Invoke(true); else TakeBack(true); }, () => designing || undone.Count > 0, "Ctrl+Y");
         Rule(edit);
         Item(edit, "Cut", Cut, Some, "Ctrl+X");
         Item(edit, "Copy", Copy, Some, "Ctrl+C");
@@ -78,13 +77,6 @@ internal sealed partial class MainWindow
         Item(show, "Zoom in", () => Magnify(1.25, null), Open, "Ctrl++");
         Item(show, "Zoom out", () => Magnify(1 / 1.25, null), Open, "Ctrl+-");
         Item(show, "Fit the sheet", Fit, Open, "Ctrl+0");
-        Rule(show);
-        leftShown = new ToggleMenuFlyoutItem { Text = "Drawing tree panel", IsChecked = true, KeyboardAcceleratorTextOverride = "Ctrl+B" };
-        rightShown = new ToggleMenuFlyoutItem { Text = "Properties panel", IsChecked = true, KeyboardAcceleratorTextOverride = "Ctrl+Alt+B" };
-        leftShown.Click += (_, _) => Panels();
-        rightShown.Click += (_, _) => Panels();
-        show.Items.Add(leftShown);
-        show.Items.Add(rightShown);
 
         var insert = Add("Insert");
         Item(insert, "Drawing", () => PlaceKind(SheetItem.Plan), Open, icon: "floorplan");
@@ -118,21 +110,33 @@ internal sealed partial class MainWindow
         return tabs;
     }
 
-    private void Flip(ToggleMenuFlyoutItem item)
-    {
-        item.IsChecked = !item.IsChecked;
-        Panels();
-    }
-
     private void Panels()
     {
+        zoomBar.Visibility = designing ? Visibility.Collapsed : Visibility.Visible;
         // The designer takes the whole width.
-        var left = !designing && leftShown!.IsChecked;
-        var right = !designing && rightShown!.IsChecked;
-        if (leftPanel is not null) leftPanel.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
-        if (rightPanel is not null) rightPanel.Visibility = right ? Visibility.Visible : Visibility.Collapsed;
-        root.ColumnDefinitions[0].Width = new(left ? 240 : 0);
-        root.ColumnDefinitions[2].Width = new(right ? 264 : 0);
+        if (leftHost is not null) leftHost.Visibility = !designing ? Visibility.Visible : Visibility.Collapsed;
+        if (rightHost is not null) rightHost.Visibility = !designing ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // The same floating panes as ARTO Draft: a strip of icons at each side, which open while the pointer is on them.
+    private void BuildPanes()
+    {
+        PaneSection Section(string icon, string title, UIElement content, bool open) => new(icon, title, Pane.Section(icon, title, content, open));
+        Border Surface(params PaneSection[] sections)
+        {
+            var stack = new StackPanel();
+            foreach (var section in sections) stack.Children.Add(section.Body);
+            return Pane.Edge(new ScrollViewer { Content = stack });
+        }
+        Offered();
+        treeSection = Section("list", "Drawing tree", tree, true);
+        offerSection = Section("floorplan", "Drag onto the sheet", offers, false);
+        sheetSection = Section("settings", "Sheet properties", properties, true);
+        leftHost = new(Surface(treeSection, offerSection), [treeSection, offerSection], true);
+        // Wider than the tree: each value stands beside its label.
+        var sheetSurface = Surface(sheetSection);
+        sheetSurface.Width = 288;
+        rightHost = new(sheetSurface, [sheetSection], false);
     }
 
     private string CurrentTab => designing ? DesignerTab : sheet?.Number ?? DesignerTab;
@@ -154,7 +158,7 @@ internal sealed partial class MainWindow
         if (key == DesignerTab)
         {
             if (designer is null || !await LeaveDesigner()) return;
-            root.Children.Remove(designer);
+            drawing.Children.Remove(designer);
             designer = null;
             designing = false;
         }
