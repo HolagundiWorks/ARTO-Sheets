@@ -80,33 +80,24 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
 
     private void Plan(SKCanvas canvas, SheetItem item, SKRect box, List<string> warnings)
     {
-        var drawing = project.Drawing(item.Drawing);
-        var (level, tab, trace) = (drawing.CurrentLevel, drawing.Tab, drawing.TraceLevel);
-        try
-        {
-            if (item.Level.Length > 0)
-                drawing.CurrentLevel = drawing.Levels.FirstOrDefault(l => l.Name.Equals(item.Level, StringComparison.OrdinalIgnoreCase))?.Name
-                    ?? throw new InvalidOperationException($"{item.Drawing} has no level {item.Level}.");
-            (drawing.Tab, drawing.TraceLevel) = (item.Tab, "");
-            var points = drawing.Entities.Where(e => drawing.Visible(e) && e is not XLineEntity).SelectMany(e => Arto.Cad.Plot.Extent(drawing, e)).ToList();
-            if (points.Count == 0) throw new InvalidOperationException($"{item.Drawing} has nothing to show here.");
-            double left = points.Min(p => p.X), right = points.Max(p => p.X), bottom = points.Min(p => p.Y), top = points.Max(p => p.Y);
-            // The caption takes a strip at the foot of the box.
-            var room = new SKRect(box.Left, box.Top, box.Right, box.Bottom - 8 * Mm);
-            var fit = Math.Min(room.Width / Math.Max(right - left, 1e-9), room.Height / Math.Max(top - bottom, 1e-9));
-            var scale = item.Scale > 0 ? drawing.MetresPerUnit * 1000 / item.Scale * Mm : fit;
-            if (scale > fit * 1.0001) warnings.Add($"{item.Drawing} at 1:{item.Scale:0.##} is larger than its box and is cut off.");
-            var view = new DrawingView(scale, room.MidX - (left + right) / 2 * scale, room.MidY + (bottom + top) / 2 * scale);
-            canvas.Save();
-            canvas.ClipRect(room);
-            // The renderer paints its own background, so it draws into a layer held to the box.
-            Renderer.Draw(canvas, drawing, view, font, [], [], RenderStyle.Colour, item.RoomColours);
-            canvas.Restore();
-            var caption = item.Caption.Length > 0 ? item.Caption : Path.GetFileNameWithoutExtension(item.Drawing);
-            var note = item.Scale > 0 ? $"1:{item.Scale:0.##}" : "Not to scale";
-            Write(canvas, $"{caption}   {note}", box.MidX, box.Bottom - 2.5f * Mm, 9, SKTextAlign.Center);
-        }
-        finally { (drawing.CurrentLevel, drawing.Tab, drawing.TraceLevel) = (level, tab, trace); }
+        var drawing = SheetViews.Shown(project.Drawing(item.Drawing), item);
+        var points =drawing.Entities.Where(e => drawing.Visible(e) && e is not XLineEntity).SelectMany(e => Arto.Cad.Plot.Extent(drawing, e)).ToList();
+        if (points.Count == 0) throw new InvalidOperationException($"{item.Drawing} has nothing to show here.");
+        double left = points.Min(p => p.X), right = points.Max(p => p.X), bottom = points.Min(p => p.Y), top = points.Max(p => p.Y);
+        // The caption takes a strip at the foot of the box.
+        var room = new SKRect(box.Left, box.Top, box.Right, box.Bottom - 8 * Mm);
+        var fit = Math.Min(room.Width / Math.Max(right - left, 1e-9), room.Height / Math.Max(top - bottom, 1e-9));
+        var scale = item.Scale > 0 ? drawing.MetresPerUnit * 1000 / item.Scale * Mm : fit;
+        if (scale > fit * 1.0001) warnings.Add($"{item.Drawing} at 1:{item.Scale:0.##} is larger than its box and is cut off.");
+        var view = new DrawingView(scale, room.MidX - (left + right) / 2 * scale, room.MidY + (bottom + top) / 2 * scale);
+        canvas.Save();
+        canvas.ClipRect(room);
+        // The renderer paints its own background, so it draws into a layer held to the box.
+        Renderer.Draw(canvas, drawing, view, font, [], [], RenderStyle.Colour, item.RoomColours);
+        canvas.Restore();
+        var caption = item.Caption.Length > 0 ? item.Caption : Path.GetFileNameWithoutExtension(item.Drawing);
+        var note = item.Scale > 0 ? $"1:{item.Scale:0.##}" : "Not to scale";
+        Write(canvas, $"{caption}   {note}", box.MidX, box.Bottom - 2.5f * Mm, 9, SKTextAlign.Center);
     }
 
     /// <summary>A note or legend of a drawing: its title over a rule, then its rows, each with its symbol when it has one.</summary>

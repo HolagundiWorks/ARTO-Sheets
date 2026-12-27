@@ -22,11 +22,8 @@ internal sealed partial class MainWindow : Window
     private readonly SKTypeface? font;
     private readonly Grid root = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White) };
     private readonly TreeView tree = new() { SelectionMode = TreeViewSelectionMode.None };
-    private readonly ListView notes = new() { SelectionMode = ListViewSelectionMode.Single, CanDragItems = true };
-    private IReadOnlyList<(string Drawing, string Title)> offered = [];
     private readonly Dictionary<TreeViewNode, Action> nodes = [];
     private readonly Image page = new() { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-    private readonly Grid table = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Gainsboro), Padding = new(12) };
     private readonly StackPanel properties = new() { Spacing = 4, Padding = new(12) };
     private readonly TextBlock status = new() { Padding = new(12, 2, 12, 2), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly List<Button> needsProject = [];
@@ -84,10 +81,10 @@ internal sealed partial class MainWindow : Window
         Command("folder--open", "Open project", Choose, null);
         Command("document--add", "New sheet", NewSheet, needsProject);
         Command("document--add", "Make sheet set", MakeSet, needsProject);
-        Command("floorplan", "Add drawing", () => Add(SheetItem.Plan), needsSheet);
+        Command("floorplan", "Add drawing", () => PlaceKind(SheetItem.Plan), needsSheet);
         Command("list", "Add schedule", () => Add(SheetItem.Schedule), needsSheet);
         Command("category", "Add specifications", () => Add(SheetItem.Specifications), needsSheet);
-        Command("document--add", "Add note", () => PlaceNote(Math.Max(0, notes.SelectedIndex), null), needsSheet);
+        Command("document--add", "Add note", () => PlaceKind(SheetItem.Note), needsSheet);
         Command("document--pdf", "Issue PDF set", Issue, needsProject);
         Command("upload", "Share", Share, needsProject);
         Grid.SetColumnSpan(bar, 3);
@@ -98,49 +95,13 @@ internal sealed partial class MainWindow : Window
         {
             if (args.InvokedItem is TreeViewNode node && nodes.TryGetValue(node, out var act)) act();
         };
-        var left = new Grid();
-        left.RowDefinitions.Add(new() { Height = new(2, GridUnitType.Star) });
-        left.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        left.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var heading = TextSizes.SectionText("Notes - drag onto the sheet");
-        heading.Margin = new(12, 4, 12, 4);
-        AutomationProperties.SetName(notes, "Notes");
-        // Dragged onto the sheet, or added by a double click, Enter or Add note.
-        notes.DragItemsStarting += (_, args) =>
-        {
-            args.Data.SetText(notes.Items.IndexOf(args.Items[0]).ToString(CultureInfo.InvariantCulture));
-            args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-        };
-        notes.DoubleTapped += (_, _) => PlaceNote(notes.SelectedIndex, null);
-        notes.KeyDown += (_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) PlaceNote(notes.SelectedIndex, null); };
-        Grid.SetRow(heading, 1);
-        Grid.SetRow(notes, 2);
-        left.Children.Add(tree);
-        left.Children.Add(heading);
-        left.Children.Add(notes);
+        var left = BuildLeft();
         Grid.SetRow(left, 1);
         root.Children.Add(left);
-        table.AllowDrop = true;
-        table.DragOver += (_, args) =>
-        {
-            if (sheet is not null) args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-        };
-        table.Drop += async (_, args) =>
-        {
-            var at = args.GetPosition(page);
-            if (args.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)
-                && int.TryParse(await args.DataView.GetTextAsync(), out var index)) PlaceNote(index, at);
-        };
-
-        AutomationProperties.SetName(page, "Sheet");
-        table.Children.Add(page);
-        table.SizeChanged += (_, _) => Redraw();
-        page.PointerPressed += Press;
-        page.PointerMoved += Move;
-        page.PointerReleased += Release;
-        Grid.SetRow(table, 1);
-        Grid.SetColumn(table, 1);
-        root.Children.Add(table);
+        BuildSheetView();
+        Grid.SetRow(view, 1);
+        Grid.SetColumn(view, 1);
+        root.Children.Add(view);
 
         var scroll = new ScrollViewer { Content = properties };
         Grid.SetRow(scroll, 1);
@@ -149,8 +110,11 @@ internal sealed partial class MainWindow : Window
 
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         Grid.SetRow(status, 2);
-        Grid.SetColumnSpan(status, 3);
         root.Children.Add(status);
+        var zoomBar = BuildZoom();
+        Grid.SetRow(zoomBar, 2);
+        Grid.SetColumn(zoomBar, 2);
+        root.Children.Add(zoomBar);
     }
 
     private void Say(string text) => status.Text = text;
@@ -188,6 +152,7 @@ internal sealed partial class MainWindow : Window
         (project, composer) = (opened, new(opened, font, File.Exists(logo) ? File.ReadAllBytes(logo) : null));
         (sheet, chosen) = (opened.Sheets().FirstOrDefault(), -1);
         version = opened.Version;
+        Forget();
         Title = $"{new DirectoryInfo(opened.Folder).Name} - ARTO Sheets";
         Say(sheet is null ? "No sheets yet: New sheet starts the drawing tree." : "");
         Refresh();
@@ -204,6 +169,7 @@ internal sealed partial class MainWindow : Window
             var now = project.Version;
             var saved = project.Drawings().Select(d => File.GetLastWriteTimeUtc(Path.Combine(project.Folder, d))).DefaultIfEmpty().Max();
             if (now == version && saved == written) return;
+            if (now != version) Forget();
             (version, written) = (now, saved);
             sheet = project.Sheets().FirstOrDefault(s => s.Number == sheet?.Number);
             Refresh();
@@ -216,7 +182,7 @@ internal sealed partial class MainWindow : Window
         foreach (var button in needsProject) button.IsEnabled = project is not null;
         foreach (var button in needsSheet) button.IsEnabled = sheet is not null;
         Try(Tree);
-        Try(NotesList);
+        Try(Offers);
         Try(Properties);
         Redraw();
     }
@@ -254,35 +220,6 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>The notes and legends of every drawing in the folder.</summary>
-    private void NotesList()
-    {
-        var found = new List<(string Drawing, string Title)>();
-        if (project is not null)
-            foreach (var drawing in project.Drawings())
-                Try(() => found.AddRange(Arto.Cad.Notes.All(project.Drawing(drawing)).Select(n => (drawing, n.Title))));
-        if (found.SequenceEqual(offered) && notes.Items.Count == found.Count) return;
-        offered = found;
-        notes.Items.Clear();
-        foreach (var (drawing, title) in found)
-            notes.Items.Add(found.Select(f => f.Drawing).Distinct().Count() > 1 ? $"{title}  ({Path.GetFileNameWithoutExtension(drawing)})" : title);
-    }
-
-    /// <summary>Puts a note on the sheet, where it was dropped or left of the name plate.</summary>
-    private void PlaceNote(int index, Windows.Foundation.Point? at) => Try(() =>
-    {
-        if (sheet is null) { Say("Make or choose a sheet first."); return; }
-        if (index < 0 || index >= offered.Count) { Say("Write a note in ARTO Draft first, with NOTES."); return; }
-        var (drawing, title) = offered[index];
-        var rows = Arto.Cad.Notes.Find(project!.Drawing(drawing), title)?.Body.Split('\n') ?? [];
-        double width = 90, tall = Math.Clamp(12 + rows.Sum(r => Arto.Cad.Notes.Row(r).Block.Length > 0 ? 6.5 : 4 * (1 + r.Length / 60)), 20, 200);
-        var (paperWidth, paperHeight) = Composer.Page(sheet.Paper);
-        var (x, y) = at is { } point ? Paper(point) : (15, 15);
-        (x, y) = (Math.Clamp(Math.Round(x), 0, Math.Max(0, paperWidth / Composer.Mm - width)), Math.Clamp(Math.Round(y), 0, Math.Max(0, paperHeight / Composer.Mm - tall)));
-        chosen = sheet.Items.Count;
-        Change(sheet with { Items = [.. sheet.Items, new SheetItem(SheetItem.Note, drawing, x, y, width, Math.Round(tall)) { Table = title }] });
-    });
-
     private void Start(string? path, string missing) => Try(() =>
     {
         if (path is null) { Say(missing); return; }
@@ -304,6 +241,7 @@ internal sealed partial class MainWindow : Window
         var next = Enumerable.Range(101, 899).Select(n => $"A-{n}").First(n => !numbers.Contains(n));
         var made = new Sheet(next, "Sheet " + next, sheet?.Paper ?? "A3") { Group = sheet?.Group ?? Groups[0] };
         project.Save(made);
+        Remember((null, made));
         (sheet, chosen, version) = (made, -1, project.Version);
         Refresh();
     });
@@ -313,6 +251,7 @@ internal sealed partial class MainWindow : Window
         var drawings = project!.Drawings();
         if (drawings.Count == 0) throw new InvalidOperationException("The folder has no drawing yet. Save one from ARTO Draft into it.");
         var made = drawings.SelectMany(d => SheetSet.Make(project, d)).ToList();
+        if (made.Count > 0) Remember([.. made.Select(s => ((Sheet?)null, (Sheet?)s))]);
         (sheet, chosen, version) = (made.FirstOrDefault() ?? sheet, -1, project.Version);
         Refresh();
         Say(made.Count == 0 ? "Every floor, layout and schedule has its sheet already." : $"{made.Count} sheets made.");
@@ -322,6 +261,7 @@ internal sealed partial class MainWindow : Window
     {
         if (project is null || sheet is null) return;
         project.Save(to, sheet.Number);
+        Remember((sheet, to));
         (sheet, version) = (to, project.Version);
         Refresh();
     });
@@ -358,6 +298,7 @@ internal sealed partial class MainWindow : Window
         Box("Drawn by", sheet.Drawn, v => Change(sheet! with { Drawn = v }));
         Box("Checked by", sheet.Checked, v => Change(sheet! with { Checked = v }));
         Box("Approved by", sheet.Approved, v => Change(sheet! with { Approved = v }));
+        Press("add", "Duplicate sheet", DuplicateSheet);
         Press("close", "Delete sheet", Delete);
         if (chosen < 0) return;
 
@@ -371,15 +312,15 @@ internal sealed partial class MainWindow : Window
             Pick("Schedule", [.. Schedules.Names.Where(n => n != "Specifications")], item.Table, v => ChangeItem(item with { Table = v }));
         if (item.Kind == SheetItem.Plan)
         {
-            Pick("Scale", ["Fit", "1:20", "1:25", "1:50", "1:75", "1:100", "1:150", "1:200", "1:500"],
+            Pick("Scale", ["Fit", "1:20", "1:25", "1:50", "1:75", "1:100", "1:150", "1:200", "1:250", "1:500"],
                 item.Scale > 0 ? $"1:{item.Scale:0.##}" : "Fit",
                 v => ChangeItem(item with { Scale = v == "Fit" ? 0 : double.Parse(v[2..], CultureInfo.InvariantCulture) }));
             Try(() =>
             {
                 var levels = project!.Drawing(item.Drawing).Levels.Select(l => l.Name).ToList();
-                if (levels.Count > 0) Pick("Level", levels, item.Level, v => ChangeItem(item with { Level = v }));
+                if (levels.Count > 0 && item.Group.Length == 0) Pick("Level", levels, item.Level, v => ChangeItem(item with { Level = v }));
             });
-            Pick("Discipline", [.. Disciplines.Tabs.Select(t => t.Name)], item.Tab, v => ChangeItem(item with { Tab = v }));
+            if (item.Group.Length == 0) Pick("Discipline", [.. Disciplines.Tabs.Select(t => t.Name)], item.Tab, v => ChangeItem(item with { Tab = v }));
             Box("Caption", item.Caption, v => ChangeItem(item with { Caption = v }));
             var tints = new CheckBox { Content = "Room colours", IsChecked = item.RoomColours };
             tints.Click += (_, _) => DispatcherQueue.TryEnqueue(() => ChangeItem(item with { RoomColours = tints.IsChecked == true }));
@@ -395,12 +336,8 @@ internal sealed partial class MainWindow : Window
         Number("From top (mm)", item.Y, v => ChangeItem(item with { Y = v }));
         Number("Width (mm)", item.Width, v => ChangeItem(item with { Width = Math.Max(20, v) }));
         Number("Height (mm)", item.Height, v => ChangeItem(item with { Height = Math.Max(20, v) }));
-        Press("close", "Remove from sheet", () =>
-        {
-            var at = chosen;
-            chosen = -1;
-            Change(sheet! with { Items = sheet.Items.Where((_, n) => n != at).ToList() });
-        });
+        Press("add", "Duplicate", Duplicate);
+        Press("close", "Remove from sheet", Remove);
 
         void Number(string label, double value, Action<double> set) => Box(label, value.ToString("0.#", CultureInfo.InvariantCulture), text =>
         {
@@ -482,6 +419,7 @@ internal sealed partial class MainWindow : Window
         Try(() =>
         {
             project!.Delete(gone.Number);
+            Remember((gone, null));
             (sheet, chosen, version) = (project.Sheets().FirstOrDefault(), -1, project.Version);
             Refresh();
         });
@@ -505,6 +443,7 @@ internal sealed partial class MainWindow : Window
         {
             var (issue, warnings) = Publisher.Issue(project, composer!, boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Sheet).ToList(),
                 revision.Text, note.Text, DateTime.Now);
+            Forget();
             sheet = project.Sheets().FirstOrDefault(s => s.Number == sheet?.Number);
             version = project.Version;
             Refresh();
@@ -515,11 +454,18 @@ internal sealed partial class MainWindow : Window
 
     private void Redraw()
     {
-        page.Source = null;
-        if (sheet is null || composer is null || table.ActualWidth < 80 || table.ActualHeight < 80) return;
+        zoomed.Text = "";
+        if (sheet is null || composer is null || view.ActualWidth < 80 || view.ActualHeight < 80)
+        {
+            page.Source = null;
+            (page.Width, page.Height) = (0, 0);
+            return;
+        }
         var (width, height) = Composer.Page(sheet.Paper);
-        zoom = Math.Min((table.ActualWidth - 24) / width, (table.ActualHeight - 24) / height);
-        var scale = zoom * (root.XamlRoot?.RasterizationScale ?? 1);
+        zoom = Math.Min((view.ActualWidth - 26) / width, (view.ActualHeight - 26) / height) * magnify;
+        zoomed.Text = magnify.ToString("0%", CultureInfo.InvariantCulture);
+        // Sharp at the screen's own pixels, up to a picture it can still hold when looked at closely.
+        var scale = Math.Min(zoom * (root.XamlRoot?.RasterizationScale ?? 1), 5000 / Math.Max(width, height));
         var (w, h) = (Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
         using var surface = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(surface))
@@ -549,21 +495,38 @@ internal sealed partial class MainWindow : Window
 
     private (double X, double Y) Paper(Windows.Foundation.Point at) => (at.X / zoom / Composer.Mm, at.Y / zoom / Composer.Mm);
 
+    // The item under a point of the page: the one on top is the one added last.
+    private int Hit(Windows.Foundation.Point at)
+    {
+        var (x, y) = Paper(at);
+        for (var i = (sheet?.Items.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var item = sheet!.Items[i];
+            if (x >= item.X && x <= item.X + item.Width && y >= item.Y && y <= item.Y + item.Height) return i;
+        }
+        return -1;
+    }
+
     private void Press(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
     {
         if (sheet is null) return;
-        var at = args.GetCurrentPoint(page).Position;
-        var (x, y) = Paper(at);
-        // The one on top is the one added last.
-        var hit = sheet.Items.Select((item, n) => (item, n)).LastOrDefault(p =>
-            x >= p.item.X && x <= p.item.X + p.item.Width && y >= p.item.Y && y <= p.item.Y + p.item.Height);
-        chosen = hit.item is null ? -1 : hit.n;
-        if (hit.item is { } found)
+        view.Focus(FocusState.Programmatic);
+        var pointer = args.GetCurrentPoint(page);
+        // The right button is for the menu.
+        if (pointer.Properties.IsRightButtonPressed) return;
+        var at = pointer.Position;
+        var hit = pointer.Properties.IsMiddleButtonPressed ? -1 : Hit(at);
+        if (!pointer.Properties.IsMiddleButtonPressed) chosen = hit;
+        if (hit >= 0)
         {
+            var found = sheet.Items[hit];
+            var (x, y) = Paper(at);
             var near = Handle * 1.5 / zoom / Composer.Mm;
             drag = (at, found, x >= found.X + found.Width - near && y >= found.Y + found.Height - near);
-            page.CapturePointer(args.Pointer);
         }
+        // Bare paper is dragged to look elsewhere.
+        else pan = (args.GetCurrentPoint(view).Position, view.HorizontalOffset, view.VerticalOffset);
+        desk.CapturePointer(args.Pointer);
         Try(Properties);
         Redraw();
     }
@@ -575,11 +538,17 @@ internal sealed partial class MainWindow : Window
         // Whole millimetres.
         return resize
             ? item with { Width = Math.Max(20, Math.Round(item.Width + dx)), Height = Math.Max(20, Math.Round(item.Height + dy)) }
-            : item with { X = Math.Max(0, Math.Round(item.X + dx)), Y = Math.Max(0, Math.Round(item.Y + dy)) };
+            : Within(item with { X = item.X + dx, Y = item.Y + dy });
     }
 
     private void Move(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
     {
+        if (pan is { } panned)
+        {
+            var now = args.GetCurrentPoint(view).Position;
+            view.ChangeView(panned.X - (now.X - panned.From.X), panned.Y - (now.Y - panned.From.Y), null, true);
+            return;
+        }
         if (drag is null || sheet is null || chosen < 0) return;
         var moved = Dragged(args.GetCurrentPoint(page).Position);
         if (moved == sheet.Items[chosen]) return;
@@ -592,10 +561,11 @@ internal sealed partial class MainWindow : Window
 
     private void Release(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
     {
+        desk.ReleasePointerCaptures();
+        pan = null;
         if (drag is null) return;
         var moved = Dragged(args.GetCurrentPoint(page).Position);
         drag = null;
-        page.ReleasePointerCaptures();
         if (sheet is not null && chosen >= 0 && moved != sheet.Items[chosen]) ChangeItem(moved);
     }
 }

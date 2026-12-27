@@ -7,10 +7,16 @@ DXF drawings and the `.artodb` database that the three ARTO apps share.
 - **A sheet** has a paper size, a name plate, and any of: a drawing at a scale (one level or discipline, with or
   without room colours), a schedule of a drawing, and the project's specification table. Drag to move, drag the
   corner to size.
-- **Notes and legends:** the list under the tree holds those of the folder's drawings. Drag one onto the sheet, or
-  double-click it, press Enter or use Add note.
+- **Drag onto the sheet:** the list under the tree holds every floor plan, electrical and plumbing layout, section and
+  elevation of the folder's drawings, then their notes. Drag one on, double-click it, press Enter, or use Add drawing
+  or Add note. A view comes in at the largest usual scale that fits the paper. Sections and elevations drawn beside a
+  plan are listed by themselves and left out of that plan.
 - **Name plate:** firm, client, project and north come from the project and its drawings; number, title, stage,
   revision and the people from the sheet. The firm's logo is the one chosen in ARTO Draft.
+- **Looking closer:** the mouse wheel or Ctrl +, Ctrl - and Ctrl 0 zoom; drag bare paper to move about.
+- **Editing:** Ctrl+X, C, V, D and Delete work on the chosen item (paste onto any sheet), arrows move it 1 mm (Shift
+  10 mm), Ctrl+Z and Ctrl+Y undo and redo, and the right-click menu also brings it to the front or sends it back.
+  Undo starts afresh after an issue or a change made elsewhere. Duplicate sheet copies a sheet without its revisions.
 - **Make sheet set:** adds a sheet for each floor plan, electrical and plumbing layout, section and elevation in the
   folder's drawings, and a schedules sheet. Sheets already there are not made again.
 - **Issue PDF set:** writes a PDF of each chosen sheet and one of the set into

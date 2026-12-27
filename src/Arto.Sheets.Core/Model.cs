@@ -14,6 +14,8 @@ public sealed record SheetItem(string Kind, string Drawing, double X, double Y, 
     public bool RoomColours { get; init; }
     /// <summary>Which schedule, such as Openings, or the title of a note.</summary>
     public string Table { get; init; } = "";
+    /// <summary>The section or elevation drawn beside a plan that is shown alone; empty for the level itself.</summary>
+    public string Group { get; init; } = "";
     /// <summary>The words under the view; empty uses the drawing's name.</summary>
     public string Caption { get; init; } = "";
 }
