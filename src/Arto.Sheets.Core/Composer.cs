@@ -31,6 +31,7 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
             try
             {
                 if (item.Kind == SheetItem.Plan) Plan(canvas, item, box, warnings);
+                else if (item.Kind == SheetItem.Note) Note(canvas, item, box, warnings);
                 else if (item.Kind == SheetItem.Schedule)
                 {
                     var schedule = Schedules.Of(project.Drawing(item.Drawing), item.Table);
@@ -106,6 +107,55 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
             Write(canvas, $"{caption}   {note}", box.MidX, box.Bottom - 2.5f * Mm, 9, SKTextAlign.Center);
         }
         finally { (drawing.CurrentLevel, drawing.Tab, drawing.TraceLevel) = (level, tab, trace); }
+    }
+
+    /// <summary>A note or legend of a drawing: its title over a rule, then its rows, each with its symbol when it has one.</summary>
+    private void Note(SKCanvas canvas, SheetItem item, SKRect box, List<string> warnings)
+    {
+        var drawing = project.Drawing(item.Drawing);
+        var note = Notes.Find(drawing, item.Table) ?? throw new InvalidOperationException($"{item.Drawing} has no note {item.Table}.");
+        using var face = new SKFont(font ?? SKTypeface.Default, 7);
+        using var rule = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.6f, Color = SKColors.Black };
+        Write(canvas, note.Title, box.Left, box.Top + 10, 10);
+        canvas.DrawLine(box.Left, box.Top + 13, box.Right, box.Top + 13, rule);
+        var y = box.Top + 13 + 2 * Mm;
+        var rows = note.Body.Split('\n');
+        // All the words of a legend start at the same place, clear of the symbols.
+        var indent = rows.Any(r => Notes.Row(r).Block.Length > 0) ? 11 * Mm : 0;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var (block, words) = Notes.Row(rows[i]);
+            var lines = TitleBlock.Wrap(words, face, box.Width - indent).ToList();
+            var tall = Math.Max(block.Length > 0 ? 6 * Mm : face.Size * 0.6f, lines.Count * face.Size * 1.35f);
+            if (y + tall > box.Bottom + 0.5f)
+            {
+                warnings.Add($"{note.Title}: {rows.Length - i} row(s) do not fit; make the box taller.");
+                return;
+            }
+            if (block.Length > 0) Symbol(canvas, drawing, block, SKRect.Create(box.Left, y, 9 * Mm, tall - 0.5f * Mm), warnings);
+            var first = y + (tall - lines.Count * face.Size * 1.35f) / 2 + face.Size;
+            for (var line = 0; line < lines.Count; line++)
+                Write(canvas, lines[line], box.Left + indent, first + line * face.Size * 1.35f, face.Size);
+            y += tall + 0.5f * Mm;
+        }
+    }
+
+    private void Symbol(SKCanvas canvas, Drawing drawing, string block, SKRect box, List<string> warnings)
+    {
+        if (!drawing.Blocks.ContainsKey(block)) { warnings.Add($"The drawing has no symbol {block}."); return; }
+        var alone = new Drawing { Units = drawing.Units };
+        foreach (var layer in drawing.Layers) alone.SetLayer(layer with { Visible = true });
+        foreach (var (name, made) in drawing.Blocks) alone.Blocks[name] = made;
+        var placed = alone.Add(new InsertEntity(block, default));
+        var points = Arto.Cad.Plot.Extent(alone, placed).ToList();
+        if (points.Count == 0) return;
+        double left = points.Min(p => p.X), right = points.Max(p => p.X), bottom = points.Min(p => p.Y), top = points.Max(p => p.Y);
+        var scale = Math.Min(box.Width / Math.Max(right - left, 1e-9), box.Height / Math.Max(top - bottom, 1e-9)) * 0.9;
+        var view = new DrawingView(scale, box.MidX - (left + right) / 2 * scale, box.MidY + (bottom + top) / 2 * scale);
+        canvas.Save();
+        canvas.ClipRect(box);
+        Renderer.Draw(canvas, alone, view, font, [], [], RenderStyle.Colour, false);
+        canvas.Restore();
     }
 
     private void Table(SKCanvas canvas, SKRect box, string title, IReadOnlyList<string> columns,

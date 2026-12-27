@@ -22,6 +22,8 @@ internal sealed partial class MainWindow : Window
     private readonly SKTypeface? font;
     private readonly Grid root = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.White) };
     private readonly TreeView tree = new() { SelectionMode = TreeViewSelectionMode.None };
+    private readonly ListView notes = new() { SelectionMode = ListViewSelectionMode.Single, CanDragItems = true };
+    private IReadOnlyList<(string Drawing, string Title)> offered = [];
     private readonly Dictionary<TreeViewNode, Action> nodes = [];
     private readonly Image page = new() { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid table = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Gainsboro), Padding = new(12) };
@@ -85,6 +87,7 @@ internal sealed partial class MainWindow : Window
         Command("floorplan", "Add drawing", () => Add(SheetItem.Plan), needsSheet);
         Command("list", "Add schedule", () => Add(SheetItem.Schedule), needsSheet);
         Command("category", "Add specifications", () => Add(SheetItem.Specifications), needsSheet);
+        Command("document--add", "Add note", () => PlaceNote(Math.Max(0, notes.SelectedIndex), null), needsSheet);
         Command("document--pdf", "Issue PDF set", Issue, needsProject);
         Command("upload", "Share", Share, needsProject);
         Grid.SetColumnSpan(bar, 3);
@@ -95,8 +98,39 @@ internal sealed partial class MainWindow : Window
         {
             if (args.InvokedItem is TreeViewNode node && nodes.TryGetValue(node, out var act)) act();
         };
-        Grid.SetRow(tree, 1);
-        root.Children.Add(tree);
+        var left = new Grid();
+        left.RowDefinitions.Add(new() { Height = new(2, GridUnitType.Star) });
+        left.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        left.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        var heading = TextSizes.SectionText("Notes - drag onto the sheet");
+        heading.Margin = new(12, 4, 12, 4);
+        AutomationProperties.SetName(notes, "Notes");
+        // Dragged onto the sheet, or added by a double click, Enter or Add note.
+        notes.DragItemsStarting += (_, args) =>
+        {
+            args.Data.SetText(notes.Items.IndexOf(args.Items[0]).ToString(CultureInfo.InvariantCulture));
+            args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        };
+        notes.DoubleTapped += (_, _) => PlaceNote(notes.SelectedIndex, null);
+        notes.KeyDown += (_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) PlaceNote(notes.SelectedIndex, null); };
+        Grid.SetRow(heading, 1);
+        Grid.SetRow(notes, 2);
+        left.Children.Add(tree);
+        left.Children.Add(heading);
+        left.Children.Add(notes);
+        Grid.SetRow(left, 1);
+        root.Children.Add(left);
+        table.AllowDrop = true;
+        table.DragOver += (_, args) =>
+        {
+            if (sheet is not null) args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        };
+        table.Drop += async (_, args) =>
+        {
+            var at = args.GetPosition(page);
+            if (args.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)
+                && int.TryParse(await args.DataView.GetTextAsync(), out var index)) PlaceNote(index, at);
+        };
 
         AutomationProperties.SetName(page, "Sheet");
         table.Children.Add(page);
@@ -182,6 +216,7 @@ internal sealed partial class MainWindow : Window
         foreach (var button in needsProject) button.IsEnabled = project is not null;
         foreach (var button in needsSheet) button.IsEnabled = sheet is not null;
         Try(Tree);
+        Try(NotesList);
         Try(Properties);
         Redraw();
     }
@@ -218,6 +253,35 @@ internal sealed partial class MainWindow : Window
             tree.RootNodes.Add(branch);
         }
     }
+
+    /// <summary>The notes and legends of every drawing in the folder.</summary>
+    private void NotesList()
+    {
+        var found = new List<(string Drawing, string Title)>();
+        if (project is not null)
+            foreach (var drawing in project.Drawings())
+                Try(() => found.AddRange(Arto.Cad.Notes.All(project.Drawing(drawing)).Select(n => (drawing, n.Title))));
+        if (found.SequenceEqual(offered) && notes.Items.Count == found.Count) return;
+        offered = found;
+        notes.Items.Clear();
+        foreach (var (drawing, title) in found)
+            notes.Items.Add(found.Select(f => f.Drawing).Distinct().Count() > 1 ? $"{title}  ({Path.GetFileNameWithoutExtension(drawing)})" : title);
+    }
+
+    /// <summary>Puts a note on the sheet, where it was dropped or left of the name plate.</summary>
+    private void PlaceNote(int index, Windows.Foundation.Point? at) => Try(() =>
+    {
+        if (sheet is null) { Say("Make or choose a sheet first."); return; }
+        if (index < 0 || index >= offered.Count) { Say("Write a note in ARTO Draft first, with NOTES."); return; }
+        var (drawing, title) = offered[index];
+        var rows = Arto.Cad.Notes.Find(project!.Drawing(drawing), title)?.Body.Split('\n') ?? [];
+        double width = 90, tall = Math.Clamp(12 + rows.Sum(r => Arto.Cad.Notes.Row(r).Block.Length > 0 ? 6.5 : 4 * (1 + r.Length / 60)), 20, 200);
+        var (paperWidth, paperHeight) = Composer.Page(sheet.Paper);
+        var (x, y) = at is { } point ? Paper(point) : (15, 15);
+        (x, y) = (Math.Clamp(Math.Round(x), 0, Math.Max(0, paperWidth / Composer.Mm - width)), Math.Clamp(Math.Round(y), 0, Math.Max(0, paperHeight / Composer.Mm - tall)));
+        chosen = sheet.Items.Count;
+        Change(sheet with { Items = [.. sheet.Items, new SheetItem(SheetItem.Note, drawing, x, y, width, Math.Round(tall)) { Table = title }] });
+    });
 
     private void Start(string? path, string missing) => Try(() =>
     {
@@ -299,8 +363,10 @@ internal sealed partial class MainWindow : Window
 
         var item = sheet.Items[chosen];
         properties.Children.Add(TextSizes.SectionText(item.Kind == SheetItem.Plan ? "Drawing on the sheet" : item.Kind));
-        if (item.Kind != SheetItem.Specifications)
+        if (item.Kind is not (SheetItem.Specifications or SheetItem.Note))
             Pick("Drawing", [.. project!.Drawings()], item.Drawing, v => ChangeItem(item with { Drawing = v, Level = "" }));
+        if (item.Kind == SheetItem.Note)
+            properties.Children.Add(new TextBlock { Text = $"{item.Table}, from {item.Drawing}", TextWrapping = TextWrapping.Wrap });
         if (item.Kind == SheetItem.Schedule)
             Pick("Schedule", [.. Schedules.Names.Where(n => n != "Specifications")], item.Table, v => ChangeItem(item with { Table = v }));
         if (item.Kind == SheetItem.Plan)

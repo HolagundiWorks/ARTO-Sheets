@@ -1,18 +1,18 @@
 namespace Arto.Sheets;
 
 /// <summary>Something placed on a sheet. Sizes are in millimetres on the paper, from its top left corner.</summary>
-/// <param name="Kind">Plan (a drawing), Schedule (of a drawing) or Specifications.</param>
+/// <param name="Kind">Plan (a drawing), Schedule (of a drawing), Note (of a drawing) or Specifications.</param>
 /// <param name="Drawing">The DXF's file name in the project folder; empty for specifications.</param>
 public sealed record SheetItem(string Kind, string Drawing, double X, double Y, double Width, double Height)
 {
-    public const string Plan = "Plan", Schedule = "Schedule", Specifications = "Specifications";
+    public const string Plan = "Plan", Schedule = "Schedule", Specifications = "Specifications", Note = "Note";
 
     /// <summary>100 for 1:100; zero fits the box.</summary>
     public double Scale { get; init; }
     public string Level { get; init; } = "";
     public string Tab { get; init; } = "All";
     public bool RoomColours { get; init; }
-    /// <summary>Which schedule, such as Openings.</summary>
+    /// <summary>Which schedule, such as Openings, or the title of a note.</summary>
     public string Table { get; init; } = "";
     /// <summary>The words under the view; empty uses the drawing's name.</summary>
     public string Caption { get; init; } = "";
