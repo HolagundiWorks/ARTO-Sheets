@@ -102,6 +102,23 @@ public sealed class ProjectFolder
         });
     }
 
+    /// <summary>The title blocks this project's sheets use.</summary>
+    public IReadOnlyList<PlateTemplate> Plates() => Rows().Where(r => r.Key.StartsWith("titleblock/", StringComparison.Ordinal))
+        .Select(r => From<PlateTemplate>(r.Value)).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public void Save(PlateTemplate template)
+    {
+        template = template.Checked();
+        Write((db, transaction, rows) =>
+        {
+            foreach (var key in rows.Keys.Where(k => k.Equals("titleblock/" + template.Name, StringComparison.OrdinalIgnoreCase)))
+                SharedDatabase.Put(db, transaction, key, null);
+            SharedDatabase.Put(db, transaction, "titleblock/" + template.Name, JsonSerializer.Serialize(template, Options));
+        });
+    }
+
+    public void DeletePlate(string name) => Write((db, transaction, _) => SharedDatabase.Put(db, transaction, "titleblock/" + name, null));
+
     public void Delete(string number) => Write((db, transaction, _) => SharedDatabase.Put(db, transaction, "sheet/" + number, null));
 
     /// <summary>Records an issue and puts its revision on the sheets that went out, all at once.</summary>

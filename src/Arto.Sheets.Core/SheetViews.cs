@@ -82,11 +82,11 @@ public static class SheetViews
     /// The item at the largest usual scale at which it fits the paper, in a box to suit; fitted to the whole of the
     /// paper left of the name plate when no usual scale does.
     /// </summary>
-    public static SheetItem Sized(Drawing source, SheetItem item, string paper, bool portrait = false)
+    public static SheetItem Sized(Drawing source, SheetItem item, string paper, bool portrait = false, double plate = 0)
     {
         var page = Plot.Papers.TryGetValue(paper, out var found) ? found : Plot.Papers["A3"];
         var (wide, tall) = portrait ? (page.Short, page.Long) : (page.Long, page.Short);
-        var room = (Width: wide - TitleBlock.Width(page.Short) / Composer.Mm - 24, Height: tall - 24.0);
+        var room = (Width: wide - (plate > 0 ? plate : TitleBlock.Width(page.Short) / Composer.Mm) - 24, Height: tall - 24.0);
         var drawing = Shown(source, item);
         var points = Points(drawing);
         if (points.Count == 0) throw new InvalidOperationException($"{item.Caption} has nothing to show yet.");

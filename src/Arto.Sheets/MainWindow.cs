@@ -239,7 +239,7 @@ internal sealed partial class MainWindow : Window
     {
         var numbers = project!.Sheets().Select(s => s.Number).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var next = Enumerable.Range(101, 899).Select(n => $"A-{n}").First(n => !numbers.Contains(n));
-        var made = new Sheet(next, "Sheet " + next, sheet?.Paper ?? "A3") { Group = sheet?.Group ?? Groups[0], Portrait = sheet?.Portrait == true };
+        var made = new Sheet(next, "Sheet " + next, sheet?.Paper ?? "A3") { Group = sheet?.Group ?? Groups[0], Portrait = sheet?.Portrait == true, Plate = sheet?.Plate ?? "" };
         project.Save(made);
         Remember((null, made));
         (sheet, chosen, version) = (made, -1, project.Version);
@@ -275,7 +275,7 @@ internal sealed partial class MainWindow : Window
             throw new InvalidOperationException("The folder has no drawing yet. Save one from ARTO Draft into it.");
         var (width, height) = Composer.Page(sheet!.Paper, sheet.Portrait);
         // The room left of the name plate.
-        var room = Math.Round((width - TitleBlock.Width(Plot.Papers[sheet.Paper].Short)) / Composer.Mm - 30);
+        var room = Math.Round((width - composer!.PlateWidth(sheet) * Composer.Mm) / Composer.Mm - 30);
         var tall = Math.Round(height / Composer.Mm - 30);
         var item = kind == SheetItem.Plan
             ? new SheetItem(kind, drawing, 15, 15, room, tall) { Scale = 100 }
@@ -295,6 +295,9 @@ internal sealed partial class MainWindow : Window
         Pick("Group", Groups, sheet.Group, v => Change(sheet! with { Group = v }));
         Pick("Paper", [.. Plot.Papers.Keys], sheet.Paper, v => Turn(sheet! with { Paper = v }));
         Pick("Orientation", ["Landscape", "Portrait"], sheet.Portrait ? "Portrait" : "Landscape", v => Turn(sheet! with { Portrait = v == "Portrait" }));
+        var templates = PlateTemplates().Select(t => t.Name).ToList();
+        Pick("Title block", [Usual, .. templates], sheet.Plate.Length > 0 ? sheet.Plate : Usual, v => PickPlate(v == Usual ? "" : v));
+        Press("edit", "Design title blocks", DesignPlates);
         Box("Stage", sheet.Stage, v => Change(sheet! with { Stage = v }));
         Box("Drawn by", sheet.Drawn, v => Change(sheet! with { Drawn = v }));
         Box("Checked by", sheet.Checked, v => Change(sheet! with { Checked = v }));

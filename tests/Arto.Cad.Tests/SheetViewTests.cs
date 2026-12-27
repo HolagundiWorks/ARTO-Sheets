@@ -37,6 +37,39 @@ public class SheetViewTests
     }
 
     [Fact]
+    public void A_title_block_is_kept_in_the_library_and_the_project_and_drawn()
+    {
+        var folder = Directory.CreateTempSubdirectory("artoplates");
+        try
+        {
+            var library = new PlateLibrary(Path.Combine(folder.FullName, "titleblocks.json"));
+            var template = PlateTemplate.Standard("Office") with { Width = 90 };
+            library.Save(template);
+            library.Save(template);
+            Assert.Equal(90, Assert.Single(library.All()).Width);
+            Assert.Throws<InvalidOperationException>(() => library.Save(template with { Width = 10 }));
+
+            var project = ProjectFolder.Open(folder.FullName);
+            project.Save(template);
+            var sheet = new Sheet("A-101", "Plan", "A3") { Plate = "Office", Revisions = [new("R00", "27 Dec 2026", "For approval")] };
+            var composer = new Composer(project, null);
+            Assert.Equal(90, composer.PlateWidth(sheet));
+            using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(1200, 900));
+            Assert.Empty(composer.Draw(surface.Canvas, sheet));
+            Assert.Empty(composer.Draw(surface.Canvas, sheet, template with { Rows = [new("revisions"), new("text", "Note", "Do not scale")] }));
+            project.DeletePlate("Office");
+            Assert.Contains(composer.Draw(surface.Canvas, sheet), w => w.Contains("no title block"));
+            library.Delete("office");
+            Assert.Empty(library.All());
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
     public void A_sheet_can_stand_upright()
     {
         var (width, height) = Composer.Page("A3", true);

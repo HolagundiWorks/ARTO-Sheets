@@ -23,3 +23,13 @@ DXF drawings and the `.artodb` database that the three ARTO apps share.
   `Issues\<revision> <date>` inside the project folder, and records the revision. Issued files are never overwritten.
 
 To send drawings with a logged transmittal, use Transmittals in ARTO.
+
+## Title blocks
+
+**Design title blocks** (beside a sheet's particulars) lays out the strip down the right of a sheet. Choose its width
+(40 to 150 mm) and its rows: the firm's logo and details, the client and project, the drawing's particulars, a revision
+table, the north point or your own words. Each row has a label, lettering size and bold, and stands either at the top or
+in the ruled table at the foot. The sheet is shown beside as it will look.
+
+A saved template goes into your library, so it is offered in every project, and into the project that uses it, so its
+sheets look the same on another computer. Pick one per sheet under **Title block**; **Usual** is the built-in layout.

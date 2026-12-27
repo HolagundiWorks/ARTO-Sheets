@@ -30,6 +30,8 @@ public sealed record Sheet(string Number, string Title, string Paper)
     public string Group { get; init; } = "Architectural";
     /// <summary>The paper stands upright; otherwise it lies on its long side.</summary>
     public bool Portrait { get; init; }
+    /// <summary>The name of the sheet's title block template; empty for the usual one.</summary>
+    public string Plate { get; init; } = "";
     public string Stage { get; init; } = "";
     public string Drawn { get; init; } = "";
     public string Checked { get; init; } = "";

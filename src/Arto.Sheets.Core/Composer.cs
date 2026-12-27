@@ -4,7 +4,7 @@ using SkiaSharp;
 namespace Arto.Sheets;
 
 /// <summary>Draws one sheet, in points, the same way for the screen and for the PDF.</summary>
-public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? logo = null)
+public sealed partial class Composer(ProjectFolder project, SKTypeface? font, byte[]? logo = null)
 {
     public const float Mm = 72 / 25.4f;
     private const float Margin = 10 * Mm;
@@ -16,13 +16,16 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
     }
 
     /// <returns>What could not be shown as asked.</returns>
-    public IReadOnlyList<string> Draw(SKCanvas canvas, Sheet sheet)
+    /// <param name="trial">A title block to try in place of the sheet's own, as the designer does.</param>
+    public IReadOnlyList<string> Draw(SKCanvas canvas, Sheet sheet, PlateTemplate? trial = null)
     {
         var warnings = new List<string>();
         var (width, height) = Page(sheet.Paper, sheet.Portrait);
         canvas.Clear(SKColors.White);
         var frame = new SKRect(Margin, Margin, width - Margin, height - Margin);
+        var template = trial ?? Template(sheet);
         var plate = TitleBlock.Width(Plot.Papers[sheet.Paper].Short);
+        if (trial is null && sheet.Plate.Length > 0 && template is null) warnings.Add($"The project has no title block {sheet.Plate}; the usual one is shown.");
         foreach (var item in sheet.Items)
         {
             var box = SKRect.Create((float)item.X * Mm, (float)item.Y * Mm, (float)item.Width * Mm, (float)item.Height * Mm);
@@ -47,7 +50,8 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
             }
             canvas.Restore();
         }
-        TitleBlock.Draw(canvas, Plate(sheet), frame, plate, font, Scales(sheet), sheet.Paper, logo is null ? null : SKBitmap.Decode(logo));
+        if (template is not null) TemplatePlate(canvas, sheet, template, frame);
+        else TitleBlock.Draw(canvas, Plate(sheet), frame, plate, font, Scales(sheet), sheet.Paper, logo is null ? null : SKBitmap.Decode(logo));
         return warnings;
     }
 
