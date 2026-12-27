@@ -7,7 +7,7 @@ See [docs/sheets.md](docs/sheets.md).
 
 ## Get the code
 
-The drawing engine and a few window parts are shared with [ARTO Draft](https://github.com/HolagundiWorks/ARTO-CAD),
+The drawing engine and a few window parts are shared with [ARTO Draft](https://github.com/HolagundiWorks/ARTO-Draft),
 which is linked here as the `draft` submodule.
 
 ```powershell
