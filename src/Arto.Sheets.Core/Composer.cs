@@ -7,6 +7,8 @@ namespace Arto.Sheets;
 public sealed partial class Composer(ProjectFolder project, SKTypeface? font, byte[]? logo = null)
 {
     public const float Mm = 72 / 25.4f;
+    private SKTypeface? Face => font;
+    private byte[]? Logo => logo;
     private const float Margin = 10 * Mm;
 
     public static (float Width, float Height) Page(string paper, bool portrait = false)

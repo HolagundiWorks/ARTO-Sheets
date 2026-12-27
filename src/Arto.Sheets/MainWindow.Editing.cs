@@ -179,7 +179,7 @@ internal sealed partial class MainWindow
             var rows = Notes.Find(drawing, item.Table)?.Body.Split('\n') ?? [];
             item = item with { Width = 90, Height = Math.Round(Math.Clamp(12 + rows.Sum(r => Notes.Row(r).Block.Length > 0 ? 6.5 : 4 * (1 + r.Length / 60)), 20, 200)) };
         }
-        else item = SheetViews.Sized(drawing, item, sheet.Paper, sheet.Portrait, composer!.PlateWidth(sheet));
+        else item = SheetViews.Sized(drawing, item, sheet.Paper, sheet.Portrait, composer!.PlateRoom(sheet));
         var (x, y) = at is { } point ? Paper(point) : (15, 15);
         Put(item with { X = x, Y = y });
     });
@@ -196,8 +196,9 @@ internal sealed partial class MainWindow
     private void Turn(Sheet to)
     {
         var (width, height) = Composer.Page(to.Paper, to.Portrait);
-        var room = Math.Floor((width - composer!.PlateWidth(to) * Composer.Mm) / Composer.Mm - 12);
-        var tall = Math.Floor(height / Composer.Mm - 12);
+        var (right, foot) = composer!.PlateRoom(to);
+        var room = Math.Floor(width / Composer.Mm - right - 12);
+        var tall = Math.Floor(height / Composer.Mm - foot - 12);
         Change(to with
         {
             Items = [.. to.Items.Select(i =>
@@ -330,6 +331,18 @@ internal sealed partial class MainWindow
     private void Keys(object sender, KeyRoutedEventArgs args)
     {
         if (dialog || root.XamlRoot is null) return;
+        // The panels, the project and the tabs answer from anywhere.
+        Action? whole = (Held(VirtualKey.Control), args.Key) switch
+        {
+            (false, VirtualKey.F4) => () => Flip(leftShown!),
+            (false, VirtualKey.F6) => () => Flip(rightShown!),
+            (true, VirtualKey.O) => Choose,
+            (true, VirtualKey.N) when project is not null => NewSheet,
+            (true, VirtualKey.W) when opened.Count > 0 => () => CloseTab(CurrentTab),
+            _ => null
+        };
+        if (whole is not null) { args.Handled = true; whole(); return; }
+        if (designing) return;
         // Typing keeps its own keys.
         var focused = FocusManager.GetFocusedElement(root.XamlRoot);
         if (focused is TextBox or ComboBox or ComboBoxItem) return;

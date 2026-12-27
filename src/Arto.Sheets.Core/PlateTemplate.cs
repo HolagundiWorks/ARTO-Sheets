@@ -8,12 +8,44 @@ namespace Arto.Sheets;
 /// <param name="Text">The words shown when the field is text.</param>
 /// <param name="Size">Height of the lettering in points.</param>
 /// <param name="Foot">In the ruled table at the foot; otherwise stacked from the top.</param>
-public sealed record PlateRow(string Field, string Label = "", string Text = "", double Size = 8, bool Bold = false, bool Foot = false);
+public sealed record PlateRow(string Field, string Label = "", string Text = "", double Size = 8, bool Bold = false, bool Foot = false)
+{
+    // A freely placed box, in millimetres: how far its left and top edges stand in from the frame's right and foot, so that
+    // it keeps its place on any paper.
+    public double X { get; init; }
+    public double Y { get; init; }
+    public double W { get; init; }
+    public double H { get; init; }
+}
 
-/// <summary>A title block layout: a strip down the right of the sheet, of a width in millimetres.</summary>
+/// <summary>A title block: a strip down the right of the sheet or along its foot, or boxes placed freely. Millimetres.</summary>
+// Down the right, Width is the strip's. Along the foot, Height is, and Width that of the ruled table at its right end.
 public sealed record PlateTemplate(string Name, double Width, IReadOnlyList<PlateRow> Rows)
 {
     public const double Narrowest = 40, Widest = 150;
+    public const double Lowest = 20, Tallest = 100;
+    public const string Right = "Right", Bottom = "Bottom", Free = "Free";
+    public static readonly IReadOnlyList<string> Layouts = [Right, Bottom, Free];
+    public string Layout { get; init; } = Right;
+    public double Height { get; init; } = 40;
+
+    /// <summary>The same rows as free boxes; those without a place are stacked up from the foot at the right.</summary>
+    public PlateTemplate Freed()
+    {
+        double x = Width, y = 0;
+        var rows = Rows.ToList();
+        for (var i = rows.Count - 1; i >= 0; i--)
+        {
+            if (rows[i].W > 0 && rows[i].H > 0) continue;
+            var tall = rows[i].Field is "logo" or "north" or "revisions" ? 20.0 : rows[i].Label.Length > 0 ? 10 : 7;
+            // A column that has grown high is left for one to its left.
+            if (y + tall > 190) (x, y) = (x + Width, 0);
+            y += tall;
+            rows[i] = rows[i] with { X = x, Y = y, W = Width, H = tall };
+        }
+        return this with { Layout = Free, Rows = rows };
+    }
+
     public const int NameLength = 40, MostRows = 40, TextLength = 200;
 
     /// <summary>What a row can show, with the name it is offered by.</summary>
@@ -46,11 +78,15 @@ public sealed record PlateTemplate(string Name, double Width, IReadOnlyList<Plat
         var name = (Name ?? "").Trim();
         if (name.Length is 0 or > NameLength || name.Contains('/')) throw new InvalidOperationException($"Give the title block a name of up to {NameLength} characters.");
         if (!(Width >= Narrowest && Width <= Widest)) throw new InvalidOperationException($"A title block is {Narrowest} to {Widest} mm wide.");
+        if (!Layouts.Contains(Layout)) throw new InvalidOperationException("A title block stands at the right, along the foot or free.");
+        if (!(Height >= Lowest && Height <= Tallest)) throw new InvalidOperationException($"A title block along the foot is {Lowest} to {Tallest} mm high.");
         if (Rows is null || Rows.Count is 0 or > MostRows) throw new InvalidOperationException($"A title block has 1 to {MostRows} rows.");
         foreach (var row in Rows)
         {
             if (!Fields.Any(f => f.Key == row.Field)) throw new InvalidOperationException($"A title block cannot show {row.Field}.");
             if (!(row.Size >= 5 && row.Size <= 24)) throw new InvalidOperationException("Lettering is 5 to 24 points high.");
+            if (Layout == Free && !(row.W is >= 10 and <= 400 && row.H is >= 4 and <= 200 && row.X >= row.W && row.X <= 1200 && row.Y >= row.H && row.Y <= 900))
+                throw new InvalidOperationException("A free box is 10 to 400 mm wide, 4 to 200 mm high and inside the frame.");
             if ((row.Label ?? "").Length > NameLength || (row.Text ?? "").Length > TextLength)
                 throw new InvalidOperationException($"A label holds {NameLength} characters and your own words {TextLength}.");
         }

@@ -63,7 +63,11 @@ internal sealed partial class MainWindow : Window
     private void Build()
     {
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.ColumnDefinitions.Add(new() { Width = new(240) });
         root.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -82,11 +86,15 @@ internal sealed partial class MainWindow : Window
         Command("document--add", "New sheet", NewSheet, needsProject);
         Command("document--add", "Make sheet set", MakeSet, needsProject);
         Command("floorplan", "Add drawing", () => PlaceKind(SheetItem.Plan), needsSheet);
-        Command("list", "Add schedule", () => Add(SheetItem.Schedule), needsSheet);
-        Command("category", "Add specifications", () => Add(SheetItem.Specifications), needsSheet);
+        Command("list", "Add schedule", () => AddTable(SheetItem.Schedule), needsSheet);
+        Command("category", "Add specifications", () => AddTable(SheetItem.Specifications), needsSheet);
         Command("document--add", "Add note", () => PlaceKind(SheetItem.Note), needsSheet);
         Command("document--pdf", "Issue PDF set", Issue, needsProject);
         Command("upload", "Share", Share, needsProject);
+        var menu = BuildMenu();
+        Grid.SetColumnSpan(menu, 3);
+        root.Children.Add(menu);
+        Grid.SetRow(bar, 1);
         Grid.SetColumnSpan(bar, 3);
         root.Children.Add(bar);
 
@@ -95,25 +103,34 @@ internal sealed partial class MainWindow : Window
         {
             if (args.InvokedItem is TreeViewNode node && nodes.TryGetValue(node, out var act)) act();
         };
+        var strip = BuildTabs();
+        Grid.SetRow(strip, 2);
+        Grid.SetColumnSpan(strip, 3);
+        root.Children.Add(strip);
         var left = BuildLeft();
-        Grid.SetRow(left, 1);
+        leftPanel = left;
+        Grid.SetRow(left, 3);
         root.Children.Add(left);
         BuildSheetView();
-        Grid.SetRow(view, 1);
+        Grid.SetRow(view, 3);
         Grid.SetColumn(view, 1);
         root.Children.Add(view);
 
         var scroll = new ScrollViewer { Content = properties };
-        Grid.SetRow(scroll, 1);
+        rightPanel = scroll;
+        Grid.SetRow(scroll, 3);
         Grid.SetColumn(scroll, 2);
         root.Children.Add(scroll);
 
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        Grid.SetRow(status, 2);
+        Grid.SetRow(status, 4);
+        Grid.SetColumnSpan(status, 2);
         root.Children.Add(status);
         var zoomBar = BuildZoom();
-        Grid.SetRow(zoomBar, 2);
-        Grid.SetColumn(zoomBar, 2);
+        Grid.SetRow(zoomBar, 4);
+        Grid.SetColumn(zoomBar, 1);
+        Grid.SetColumnSpan(zoomBar, 2);
+        zoomBar.HorizontalAlignment = HorizontalAlignment.Right;
         root.Children.Add(zoomBar);
     }
 
@@ -146,14 +163,15 @@ internal sealed partial class MainWindow : Window
 
     private void Open(string folder) => Try(() =>
     {
-        var opened = ProjectFolder.Open(folder);
+        var found = ProjectFolder.Open(folder);
         // The firm's logo is the one chosen in ARTO Draft.
         var logo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arto Draft", "logo.png");
-        (project, composer) = (opened, new(opened, font, File.Exists(logo) ? File.ReadAllBytes(logo) : null));
-        (sheet, chosen) = (opened.Sheets().FirstOrDefault(), -1);
-        version = opened.Version;
+        (project, composer) = (found, new(found, font, File.Exists(logo) ? File.ReadAllBytes(logo) : null));
+        CloseProject();
+        (sheet, chosen) = (found.Sheets().FirstOrDefault(), -1);
+        version = found.Version;
         Forget();
-        Title = $"{new DirectoryInfo(opened.Folder).Name} - ARTO Sheets";
+        Title = $"{new DirectoryInfo(found.Folder).Name} - ARTO Sheets";
         Say(sheet is null ? "No sheets yet: New sheet starts the drawing tree." : "");
         Refresh();
     });
@@ -181,6 +199,10 @@ internal sealed partial class MainWindow : Window
         if (sheet is null || chosen >= sheet.Items.Count) chosen = -1;
         foreach (var button in needsProject) button.IsEnabled = project is not null;
         foreach (var button in needsSheet) button.IsEnabled = sheet is not null;
+        Try(Tabs);
+        view.Visibility = designing ? Visibility.Collapsed : Visibility.Visible;
+        if (designer is not null) designer.Visibility = designing ? Visibility.Visible : Visibility.Collapsed;
+        Panels();
         Try(Tree);
         Try(Offers);
         Try(Properties);
@@ -202,7 +224,7 @@ internal sealed partial class MainWindow : Window
                 var node = new TreeViewNode { Content = $"{one.Number}  {one.Title}  {one.Current}".TrimEnd(), IsExpanded = one.Number == sheet?.Number };
                 nodes[node] = () =>
                 {
-                    (sheet, chosen) = (one, -1);
+                    (sheet, chosen, designing) = (one, -1, false);
                     // After the tree has finished with the click.
                     DispatcherQueue.TryEnqueue(Refresh);
                 };
@@ -268,15 +290,16 @@ internal sealed partial class MainWindow : Window
 
     private void ChangeItem(SheetItem to) => Change(sheet! with { Items = sheet.Items.Select((i, n) => n == chosen ? to : i).ToList() });
 
-    private void Add(string kind) => Try(() =>
+    private void AddTable(string kind) => Try(() =>
     {
         var drawing = project!.Drawings().FirstOrDefault() ?? "";
         if (drawing.Length == 0 && kind != SheetItem.Specifications)
             throw new InvalidOperationException("The folder has no drawing yet. Save one from ARTO Draft into it.");
         var (width, height) = Composer.Page(sheet!.Paper, sheet.Portrait);
-        // The room left of the name plate.
-        var room = Math.Round((width - composer!.PlateWidth(sheet) * Composer.Mm) / Composer.Mm - 30);
-        var tall = Math.Round(height / Composer.Mm - 30);
+        // The room the name plate leaves.
+        var (right, foot) = composer!.PlateRoom(sheet);
+        var room = Math.Round(width / Composer.Mm - right - 30);
+        var tall = Math.Round(height / Composer.Mm - foot - 30);
         var item = kind == SheetItem.Plan
             ? new SheetItem(kind, drawing, 15, 15, room, tall) { Scale = 100 }
             : new SheetItem(kind, kind == SheetItem.Specifications ? "" : drawing, 15, 15, room, Math.Round(tall / 3))
@@ -458,6 +481,7 @@ internal sealed partial class MainWindow : Window
 
     private void Redraw()
     {
+        Menus();
         zoomed.Text = "";
         if (sheet is null || composer is null || view.ActualWidth < 80 || view.ActualHeight < 80)
         {

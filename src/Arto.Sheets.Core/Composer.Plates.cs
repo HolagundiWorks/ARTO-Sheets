@@ -6,9 +6,14 @@ namespace Arto.Sheets;
 
 public sealed partial class Composer
 {
-    /// <summary>The width of a sheet's title block in millimetres: its template's, or the usual one for the paper.</summary>
-    public double PlateWidth(Sheet sheet) => Template(sheet)?.Width
-        ?? TitleBlock.Width((Plot.Papers.TryGetValue(sheet.Paper, out var paper) ? paper : Plot.Papers["A3"]).Short) / Mm;
+    /// <summary>What the title block takes from the sheet at the right and at the foot, in millimetres. Free boxes take none.</summary>
+    public (double Right, double Bottom) PlateRoom(Sheet sheet) => Template(sheet) switch
+    {
+        null => (TitleBlock.Width((Plot.Papers.TryGetValue(sheet.Paper, out var paper) ? paper : Plot.Papers["A3"]).Short) / Mm, 0),
+        { Layout: PlateTemplate.Right } t => (t.Width, 0),
+        { Layout: PlateTemplate.Bottom } t => (0, t.Height),
+        _ => (0, 0)
+    };
 
     // The one the sheet names, as the project holds it, so that the project's sheets look the same anywhere.
     private PlateTemplate? Template(Sheet sheet) => sheet.Plate.Length == 0 ? null
@@ -17,14 +22,72 @@ public sealed partial class Composer
     private void TemplatePlate(SKCanvas canvas, Sheet sheet, PlateTemplate template, SKRect frame)
     {
         using var rule = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.5f, Color = SKColors.Black };
-        using var ink = new SKPaint { IsAntialias = true, Color = SKColors.Black };
-        var drawing = Plate(sheet);
-        var strip = new SKRect(frame.Right - (float)template.Width * Mm, frame.Top, frame.Right, frame.Bottom);
+        var block = new Block(this, canvas, sheet, Plate(sheet), rule);
         canvas.DrawRect(frame, rule);
-        canvas.DrawLine(strip.Left, strip.Top, strip.Left, strip.Bottom, rule);
-        var (x, room, pad) = (strip.Left + 2 * Mm, strip.Width - 4 * Mm, 1.5f * Mm);
+        if (template.Layout == PlateTemplate.Free)
+        {
+            foreach (var row in template.Rows) block.Box(Placed(row, frame), row);
+            return;
+        }
+        var table = template.Rows.Where(r => r.Foot && r.Field is not ("logo" or "north" or "revisions")).ToList();
+        var stacked = template.Rows.Where(r => !table.Contains(r)).ToList();
+        var bottom = template.Layout == PlateTemplate.Bottom;
+        var strip = bottom
+            ? new SKRect(frame.Left, frame.Bottom - (float)template.Height * Mm, frame.Right, frame.Bottom)
+            : new SKRect(frame.Right - (float)template.Width * Mm, frame.Top, frame.Right, frame.Bottom);
+        if (bottom) canvas.DrawLine(strip.Left, strip.Top, strip.Right, strip.Top, rule);
+        else canvas.DrawLine(strip.Left, strip.Top, strip.Left, strip.Bottom, rule);
+        var end = bottom ? strip.Right - (float)template.Width * Mm : strip.Left;
 
-        string Value(PlateRow row) => row.Field switch
+        // The ruled table: at the foot of a strip at the right, or filling the right end of one along the foot.
+        var tall = table.Select(r => Math.Max(6 * Mm, (float)r.Size * 1.6f)).ToList();
+        var whole = tall.Sum();
+        if (bottom && whole > strip.Height) tall = tall.Select(t => t * strip.Height / whole).ToList();
+        var top = strip.Bottom - tall.Sum();
+        var y = top;
+        for (var i = 0; i < table.Count; i++)
+        {
+            canvas.DrawLine(end, y, strip.Right, y, rule);
+            block.Line(new SKRect(end, y, strip.Right, y + tall[i]), table[i]);
+            y += tall[i];
+        }
+
+        if (!bottom)
+        {
+            block.Stack(new SKRect(strip.Left, strip.Top, strip.Right, top), stacked);
+            return;
+        }
+        // Along the foot the other rows run in columns, a new one when one is full.
+        canvas.DrawLine(end, strip.Top, end, strip.Bottom, rule);
+        var x = strip.Left;
+        var left = stacked;
+        while (left.Count > 0 && end - x >= 20 * Mm)
+        {
+            var column = new SKRect(x, strip.Top, Math.Min(end, x + 60 * Mm), strip.Bottom);
+            var taken = block.Stack(column, left);
+            left = left.Skip(Math.Max(1, taken)).ToList();
+            x = column.Right;
+            if (left.Count > 0) canvas.DrawLine(x, strip.Top, x, strip.Bottom, rule);
+        }
+    }
+
+    /// <summary>Where a free box stands on a frame.</summary>
+    public static SKRect Placed(PlateRow row, SKRect frame) =>
+        SKRect.Create(frame.Right - (float)row.X * Mm, frame.Bottom - (float)row.Y * Mm, (float)row.W * Mm, (float)row.H * Mm);
+
+    /// <summary>The frame inside which a sheet is drawn, in points.</summary>
+    public static SKRect Frame(string paper, bool portrait)
+    {
+        var (width, height) = Page(paper, portrait);
+        return new SKRect(Margin, Margin, width - Margin, height - Margin);
+    }
+
+    // The rows of one title block, drawn into the places a layout gives them.
+    private sealed class Block(Composer composer, SKCanvas canvas, Sheet sheet, Drawing drawing, SKPaint rule)
+    {
+        private const float Pad = 1.5f * Mm;
+
+        private string Value(PlateRow row) => row.Field switch
         {
             "text" => row.Text ?? "",
             "scale" => $"{Scales(sheet)} at {sheet.Paper}",
@@ -33,46 +96,109 @@ public sealed partial class Composer
             _ => Project.Get(drawing, row.Field)
         };
 
-        // The table at the foot: a ruled row for each, so it is measured first.
-        var foot = template.Rows.Where(r => r.Foot && r.Field is not ("logo" or "north" or "revisions")).ToList();
-        var tall = foot.Select(r => Math.Max(6 * Mm, (float)r.Size * 1.6f)).ToList();
-        var top = strip.Bottom - tall.Sum();
-        var y = top;
-        var divide = strip.Left + Math.Min(strip.Width * 0.4f, 28 * Mm);
-        for (var i = 0; i < foot.Count; i++)
+        /// <summary>One line of a table: the label, then the value.</summary>
+        public void Line(SKRect box, PlateRow row)
         {
-            canvas.DrawLine(strip.Left, y, strip.Right, y, rule);
-            var line = y + tall[i] / 2 + (float)foot[i].Size * 0.35f;
-            Put(foot[i].Label ?? "", x, line, 7, false, divide - x - pad);
-            var from = string.IsNullOrEmpty(foot[i].Label) ? x : divide;
-            Put(Value(foot[i]), from, line, (float)foot[i].Size, foot[i].Bold, strip.Right - from - pad);
-            y += tall[i];
+            var line = box.MidY + (float)row.Size * 0.35f;
+            var x = box.Left + 2 * Mm;
+            var divide = box.Left + Math.Min(box.Width * 0.4f, 28 * Mm);
+            Put(row.Label ?? "", x, line, 7, false, divide - x - Pad);
+            var from = string.IsNullOrEmpty(row.Label) ? x : divide;
+            Put(Value(row), from, line, (float)row.Size, row.Bold, box.Right - from - Pad);
         }
 
-        canvas.Save();
-        canvas.ClipRect(new SKRect(strip.Left, strip.Top, strip.Right, top));
-        y = strip.Top;
-        var ruled = false;
-        foreach (var row in template.Rows.Where(r => !r.Foot || r.Field is "logo" or "north" or "revisions"))
+        /// <summary>A ruled box of its own.</summary>
+        public void Box(SKRect box, PlateRow row)
         {
-            var value = Value(row);
-            var labelled = !string.IsNullOrEmpty(row.Label);
+            // An opaque box, so that it reads over a drawing.
+            using var paper = new SKPaint { Color = SKColors.White };
+            canvas.DrawRect(box, paper);
+            canvas.DrawRect(box, rule);
+            canvas.Save();
+            canvas.ClipRect(box);
+            var y = box.Top;
+            if (!string.IsNullOrEmpty(row.Label))
+            {
+                y += 7 * 1.3f;
+                Put(row.Label, box.Left + Pad, y, 7, false, box.Width - 2 * Pad);
+            }
+            Content(new SKRect(box.Left + Pad, y, box.Right - Pad, box.Bottom), row);
+            canvas.Restore();
+        }
+
+        /// <summary>Rows one under another; returns how many of them were placed within the area.</summary>
+        public int Stack(SKRect area, IReadOnlyList<PlateRow> rows)
+        {
+            canvas.Save();
+            canvas.ClipRect(area);
+            var (x, room) = (area.Left + 2 * Mm, area.Width - 4 * Mm);
+            var y = area.Top;
+            var (count, ruled) = (0, false);
+            foreach (var row in rows)
+            {
+                var value = Value(row);
+                var labelled = !string.IsNullOrEmpty(row.Label);
+                var empty = row.Field switch
+                {
+                    "logo" => composer.Logo is null,
+                    "north" => !North.IsDefined(drawing),
+                    "revisions" => false,
+                    _ => value.Length == 0
+                };
+                if (empty) { count++; continue; }
+                // A labelled row starts a new part of the block, under a rule.
+                var parted = labelled || row.Field == "revisions";
+                var content = Height(row, value, room);
+                var height = (parted ? Pad : 0) + (labelled ? 7 * 1.4f : 0) + content;
+                if (count > 0 && y + height > area.Bottom + 0.5f) break;
+                if (parted)
+                {
+                    y += Pad;
+                    canvas.DrawLine(area.Left, y, area.Right, y, rule);
+                    ruled = true;
+                }
+                if (labelled)
+                {
+                    y += 7 * 1.4f;
+                    Put(row.Label!, x, y, 7, false, room);
+                }
+                y = Content(new SKRect(x, y, x + room, y + content), row);
+                count++;
+            }
+            if (ruled && y + Pad < area.Bottom) canvas.DrawLine(area.Left, y + Pad, area.Right, y + Pad, rule);
+            canvas.Restore();
+            return count;
+        }
+
+        private float Height(PlateRow row, string value, float room)
+        {
+            var size = (float)row.Size;
+            if (row.Field == "logo") return 20 * Mm;
+            if (row.Field == "north") return 23 * Mm;
+            if (row.Field == "revisions") return Math.Min(6, sheet.Revisions.Count) * size * 1.4f + Pad;
+            using var face = new SKFont(composer.Face ?? SKTypeface.Default, size) { Embolden = row.Bold };
+            return value.Split('\n').Sum(part => TitleBlock.Wrap(part, face, room).Count()) * size * 1.35f;
+        }
+
+        // What a row shows, from the top of the box given; returns where it ends.
+        private float Content(SKRect box, PlateRow row)
+        {
+            var size = (float)row.Size;
             if (row.Field == "logo")
             {
-                if (logo is null) continue;
-                using var picture = SKBitmap.Decode(logo);
-                if (picture is not { Width: > 0, Height: > 0 }) continue;
-                var fit = Math.Min(room / picture.Width, 18 * Mm / picture.Height);
+                if (composer.Logo is null) return box.Top;
+                using var picture = SKBitmap.Decode(composer.Logo);
+                if (picture is not { Width: > 0, Height: > 0 }) return box.Top;
+                var fit = Math.Max(0, Math.Min(box.Width / picture.Width, Math.Min(18 * Mm, box.Height - 2 * Mm) / picture.Height));
                 using var image = SKImage.FromBitmap(picture);
-                canvas.DrawImage(image, SKRect.Create(x, y + 2 * Mm, picture.Width * fit, picture.Height * fit), new SKSamplingOptions(SKCubicResampler.Mitchell));
-                y += 2 * Mm + picture.Height * fit;
-                continue;
+                canvas.DrawImage(image, SKRect.Create(box.Left, box.Top + Mm, picture.Width * fit, picture.Height * fit), new SKSamplingOptions(SKCubicResampler.Mitchell));
+                return box.Top + Mm + picture.Height * fit;
             }
             if (row.Field == "north")
             {
-                if (!North.IsDefined(drawing)) continue;
-                var (radius, middle) = (7 * Mm, strip.MidX);
-                var centre = y + radius + 6 * Mm;
+                if (!North.IsDefined(drawing)) return box.Top;
+                var radius = Math.Max(2 * Mm, Math.Min(7 * Mm, Math.Min(box.Width, box.Height - 6 * Mm) / 2));
+                var (middle, centre) = (box.MidX, box.Top + radius + 5 * Mm);
                 canvas.Save();
                 canvas.RotateDegrees((float)North.Angle(drawing), middle, centre);
                 canvas.DrawCircle(middle, centre, radius, rule);
@@ -82,49 +208,35 @@ public sealed partial class Composer
                 canvas.DrawLine(middle + radius * 0.6f, centre + radius * 0.75f, middle, centre - radius, rule);
                 Put("N", middle - 3, centre - radius - 2, 9, true, 12);
                 canvas.Restore();
-                y = centre + radius + 3 * Mm;
-                continue;
+                return centre + radius + Mm;
             }
-            if (row.Field != "revisions" && value.Length == 0) continue;
-            // A labelled row starts a new part of the block, under a rule.
-            if (labelled || row.Field == "revisions")
-            {
-                y += pad;
-                canvas.DrawLine(strip.Left, y, strip.Right, y, rule);
-                ruled = true;
-            }
-            if (labelled)
-            {
-                y += 7 * 1.4f;
-                Put(row.Label!, x, y, 7, false, room);
-            }
-            var size = (float)row.Size;
+            var y = box.Top;
             if (row.Field == "revisions")
             {
                 foreach (var revision in sheet.Revisions.Reverse().Take(6))
                 {
                     y += size * 1.4f;
-                    Put($"{revision.Code}   {revision.Date}   {revision.Note}", x, y, size, row.Bold, room);
+                    Put($"{revision.Code}   {revision.Date}   {revision.Note}", box.Left, y, size, row.Bold, box.Width);
                 }
-                y += pad;
-                continue;
+                return y + Pad;
             }
-            using var face = new SKFont(font ?? SKTypeface.Default, size) { Embolden = row.Bold };
-            foreach (var line in value.Split('\n').SelectMany(part => TitleBlock.Wrap(part, face, room)))
+            using var face = new SKFont(composer.Face ?? SKTypeface.Default, size) { Embolden = row.Bold };
+            using var ink = new SKPaint { IsAntialias = true, Color = SKColors.Black };
+            foreach (var line in Value(row).Split('\n').SelectMany(part => TitleBlock.Wrap(part, face, box.Width)))
             {
                 y += size * 1.35f;
-                canvas.DrawText(line, x, y, SKTextAlign.Left, face, ink);
+                canvas.DrawText(line, box.Left, y, SKTextAlign.Left, face, ink);
             }
+            return y;
         }
-        if (ruled) canvas.DrawLine(strip.Left, y + pad, strip.Right, y + pad, rule);
-        canvas.Restore();
 
         // One line, made to fit its space.
-        void Put(string text, float at, float line, float size, bool bold, float space)
+        private void Put(string text, float at, float line, float size, bool bold, float space)
         {
-            using var face = new SKFont(font ?? SKTypeface.Default, size) { Embolden = bold };
+            using var face = new SKFont(composer.Face ?? SKTypeface.Default, size) { Embolden = bold };
+            using var ink = new SKPaint { IsAntialias = true, Color = SKColors.Black };
             var width = face.MeasureText(text);
-            if (width > space && width > 0) face.Size = size * space / width;
+            if (width > space && width > 0) face.Size = size * Math.Max(0, space) / width;
             canvas.DrawText(text, at, line, SKTextAlign.Left, face, ink);
         }
     }

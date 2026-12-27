@@ -53,7 +53,17 @@ public class SheetViewTests
             project.Save(template);
             var sheet = new Sheet("A-101", "Plan", "A3") { Plate = "Office", Revisions = [new("R00", "27 Dec 2026", "For approval")] };
             var composer = new Composer(project, null);
-            Assert.Equal(90, composer.PlateWidth(sheet));
+            Assert.Equal((90, 0), composer.PlateRoom(sheet));
+            // Along the foot it takes height instead, and free boxes take nothing.
+            project.Save(template with { Layout = PlateTemplate.Bottom, Height = 45 });
+            Assert.Equal((0, 45), composer.PlateRoom(sheet));
+            using (var other = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(1200, 900))) Assert.Empty(composer.Draw(other.Canvas, sheet));
+            var free = template.Freed().Checked();
+            project.Save(free);
+            Assert.Equal((0, 0), composer.PlateRoom(sheet));
+            Assert.All(free.Rows, r => Assert.True(r.X >= r.W && r.Y >= r.H));
+            Assert.Throws<InvalidOperationException>(() => (free with { Rows = [free.Rows[0] with { W = 0 }] }).Checked());
+            project.Save(template);
             using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(1200, 900));
             Assert.Empty(composer.Draw(surface.Canvas, sheet));
             Assert.Empty(composer.Draw(surface.Canvas, sheet, template with { Rows = [new("revisions"), new("text", "Note", "Do not scale")] }));

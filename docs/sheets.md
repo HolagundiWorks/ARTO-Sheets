@@ -26,10 +26,17 @@ To send drawings with a logged transmittal, use Transmittals in ARTO.
 
 ## Title blocks
 
-**Design title blocks** (beside a sheet's particulars) lays out the strip down the right of a sheet. Choose its width
-(40 to 150 mm) and its rows: the firm's logo and details, the client and project, the drawing's particulars, a revision
+**Design title blocks** opens the designer in a tab. A block is a strip down the right of the sheet (40 to 150 mm
+wide), a strip along its foot (20 to 100 mm high, with the ruled table at its right end) or free boxes, dragged and
+resized on the preview or set in millimetres from the frame's right and foot. Choose its rows:
+the firm's logo and details, the client and project, the drawing's particulars, a revision
 table, the north point or your own words. Each row has a label, lettering size and bold, and stands either at the top or
-in the ruled table at the foot. The sheet is shown beside as it will look.
+in the ruled table. The sheet is shown beside as it will look.
 
 A saved template goes into your library, so it is offered in every project, and into the project that uses it, so its
 sheets look the same on another computer. Pick one per sheet under **Title block**; **Usual** is the built-in layout.
+
+## The window
+
+A menu bar holds every command. Each sheet opened from the tree has a tab (Ctrl+W closes it), and the designer has one
+too. The buttons at the ends of the tabs, or F4 and F6, fold away the drawing tree and the properties.
