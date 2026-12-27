@@ -179,7 +179,7 @@ internal sealed partial class MainWindow
             var rows = Notes.Find(drawing, item.Table)?.Body.Split('\n') ?? [];
             item = item with { Width = 90, Height = Math.Round(Math.Clamp(12 + rows.Sum(r => Notes.Row(r).Block.Length > 0 ? 6.5 : 4 * (1 + r.Length / 60)), 20, 200)) };
         }
-        else item = SheetViews.Sized(drawing, item, sheet.Paper);
+        else item = SheetViews.Sized(drawing, item, sheet.Paper, sheet.Portrait);
         var (x, y) = at is { } point ? Paper(point) : (15, 15);
         Put(item with { X = x, Y = y });
     });
@@ -192,9 +192,25 @@ internal sealed partial class MainWindow
         Change(sheet with { Items = [.. sheet.Items, item] });
     }
 
+    // Another paper or way up: what no longer fits left of the name plate is brought in, and made smaller if it must be.
+    private void Turn(Sheet to)
+    {
+        var (width, height) = Composer.Page(to.Paper, to.Portrait);
+        var room = Math.Floor((width - TitleBlock.Width(Plot.Papers[to.Paper].Short)) / Composer.Mm - 12);
+        var tall = Math.Floor(height / Composer.Mm - 12);
+        Change(to with
+        {
+            Items = [.. to.Items.Select(i =>
+            {
+                var (w, h) = (Math.Min(i.Width, room - 12), Math.Min(i.Height, tall - 12));
+                return i with { Width = w, Height = h, X = Math.Clamp(i.X, 0, room - w), Y = Math.Clamp(i.Y, 0, tall - h) };
+            })]
+        });
+    }
+
     private SheetItem Within(SheetItem item)
     {
-        var (width, height) = Composer.Page(sheet!.Paper);
+        var (width, height) = Composer.Page(sheet!.Paper, sheet.Portrait);
         return item with
         {
             X = Math.Clamp(Math.Round(item.X), 0, Math.Max(0, Math.Floor(width / Composer.Mm - item.Width))),

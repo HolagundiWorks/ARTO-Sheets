@@ -28,6 +28,8 @@ public sealed record Sheet(string Number, string Title, string Paper)
     public IReadOnlyList<Revision> Revisions { get; init; } = [];
     /// <summary>The branch of the drawing tree the sheet stands under, such as Architectural or Structural.</summary>
     public string Group { get; init; } = "Architectural";
+    /// <summary>The paper stands upright; otherwise it lies on its long side.</summary>
+    public bool Portrait { get; init; }
     public string Stage { get; init; } = "";
     public string Drawn { get; init; } = "";
     public string Checked { get; init; } = "";

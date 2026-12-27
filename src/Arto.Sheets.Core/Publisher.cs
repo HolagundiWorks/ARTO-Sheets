@@ -70,7 +70,7 @@ public static class Publisher
         using var document = SKDocument.CreatePdf(stream) ?? throw new IOException("The PDF could not be started.");
         foreach (var sheet in sheets)
         {
-            var (width, height) = Composer.Page(sheet.Paper);
+            var (width, height) = Composer.Page(sheet.Paper, sheet.Portrait);
             var canvas = document.BeginPage(width, height);
             warnings.AddRange(composer.Draw(canvas, sheet));
             document.EndPage();

@@ -4,7 +4,7 @@ Sheet sets for the drawings of ARTO Draft. Open a **project folder** (or type `S
 DXF drawings and the `.artodb` database that the three ARTO apps share.
 
 - **Drawing tree:** sheets by group, each with its issued revisions. A revision opens its PDF.
-- **A sheet** has a paper size, a name plate, and any of: a drawing at a scale (one level or discipline, with or
+- **A sheet** has a paper size, landscape or portrait, a name plate, and any of: a drawing at a scale (one level or discipline, with or
   without room colours), a schedule of a drawing, and the project's specification table. Drag to move, drag the
   corner to size.
 - **Drag onto the sheet:** the list under the tree holds every floor plan, electrical and plumbing layout, section and

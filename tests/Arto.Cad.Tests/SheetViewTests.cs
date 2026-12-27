@@ -35,4 +35,14 @@ public class SheetViewTests
         Assert.All(views, v => Assert.True(SheetViews.Sized(drawing, v.Item, "A3") is { Width: > 0, Height: > 0 }));
         Assert.Throws<InvalidOperationException>(() => SheetViews.Shown(drawing, views[1].Item with { Group = "gone" }));
     }
+
+    [Fact]
+    public void A_sheet_can_stand_upright()
+    {
+        var (width, height) = Composer.Page("A3", true);
+        Assert.True(height > width);
+        var drawing = House();
+        var item = SheetViews.Sized(drawing, SheetViews.Of("plan.dxf", drawing)[0].Item, "A3", true);
+        Assert.True(item.Width <= 297 - 75 && item.Height <= 420);
+    }
 }

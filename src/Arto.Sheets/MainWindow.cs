@@ -239,7 +239,7 @@ internal sealed partial class MainWindow : Window
     {
         var numbers = project!.Sheets().Select(s => s.Number).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var next = Enumerable.Range(101, 899).Select(n => $"A-{n}").First(n => !numbers.Contains(n));
-        var made = new Sheet(next, "Sheet " + next, sheet?.Paper ?? "A3") { Group = sheet?.Group ?? Groups[0] };
+        var made = new Sheet(next, "Sheet " + next, sheet?.Paper ?? "A3") { Group = sheet?.Group ?? Groups[0], Portrait = sheet?.Portrait == true };
         project.Save(made);
         Remember((null, made));
         (sheet, chosen, version) = (made, -1, project.Version);
@@ -273,7 +273,7 @@ internal sealed partial class MainWindow : Window
         var drawing = project!.Drawings().FirstOrDefault() ?? "";
         if (drawing.Length == 0 && kind != SheetItem.Specifications)
             throw new InvalidOperationException("The folder has no drawing yet. Save one from ARTO Draft into it.");
-        var (width, height) = Composer.Page(sheet!.Paper);
+        var (width, height) = Composer.Page(sheet!.Paper, sheet.Portrait);
         // The room left of the name plate.
         var room = Math.Round((width - TitleBlock.Width(Plot.Papers[sheet.Paper].Short)) / Composer.Mm - 30);
         var tall = Math.Round(height / Composer.Mm - 30);
@@ -293,7 +293,8 @@ internal sealed partial class MainWindow : Window
         Box("Number", sheet.Number, v => Change(sheet! with { Number = v }));
         Box("Title", sheet.Title, v => Change(sheet! with { Title = v }));
         Pick("Group", Groups, sheet.Group, v => Change(sheet! with { Group = v }));
-        Pick("Paper", [.. Plot.Papers.Keys], sheet.Paper, v => Change(sheet! with { Paper = v }));
+        Pick("Paper", [.. Plot.Papers.Keys], sheet.Paper, v => Turn(sheet! with { Paper = v }));
+        Pick("Orientation", ["Landscape", "Portrait"], sheet.Portrait ? "Portrait" : "Landscape", v => Turn(sheet! with { Portrait = v == "Portrait" }));
         Box("Stage", sheet.Stage, v => Change(sheet! with { Stage = v }));
         Box("Drawn by", sheet.Drawn, v => Change(sheet! with { Drawn = v }));
         Box("Checked by", sheet.Checked, v => Change(sheet! with { Checked = v }));
@@ -461,7 +462,7 @@ internal sealed partial class MainWindow : Window
             (page.Width, page.Height) = (0, 0);
             return;
         }
-        var (width, height) = Composer.Page(sheet.Paper);
+        var (width, height) = Composer.Page(sheet.Paper, sheet.Portrait);
         zoom = Math.Min((view.ActualWidth - 26) / width, (view.ActualHeight - 26) / height) * magnify;
         zoomed.Text = magnify.ToString("0%", CultureInfo.InvariantCulture);
         // Sharp at the screen's own pixels, up to a picture it can still hold when looked at closely.

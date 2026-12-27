@@ -9,17 +9,17 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
     public const float Mm = 72 / 25.4f;
     private const float Margin = 10 * Mm;
 
-    public static (float Width, float Height) Page(string paper)
+    public static (float Width, float Height) Page(string paper, bool portrait = false)
     {
         var size = Plot.Papers.TryGetValue(paper, out var found) ? found : Plot.Papers["A3"];
-        return (size.Long * Mm, size.Short * Mm);
+        return portrait ? (size.Short * Mm, size.Long * Mm) : (size.Long * Mm, size.Short * Mm);
     }
 
     /// <returns>What could not be shown as asked.</returns>
     public IReadOnlyList<string> Draw(SKCanvas canvas, Sheet sheet)
     {
         var warnings = new List<string>();
-        var (width, height) = Page(sheet.Paper);
+        var (width, height) = Page(sheet.Paper, sheet.Portrait);
         canvas.Clear(SKColors.White);
         var frame = new SKRect(Margin, Margin, width - Margin, height - Margin);
         var plate = TitleBlock.Width(Plot.Papers[sheet.Paper].Short);
@@ -62,7 +62,8 @@ public sealed class Composer(ProjectFolder project, SKTypeface? font, byte[]? lo
     internal Drawing Plate(Sheet sheet)
     {
         var plate = new Drawing();
-        foreach (var name in sheet.Items.Where(i => i.Kind == SheetItem.Plan).Select(i => i.Drawing))
+        // From the drawing of whatever is on the sheet, so that a sheet of notes or schedules is named too.
+        foreach (var name in sheet.Items.Select(i => i.Drawing).Where(d => d.Length > 0).Distinct())
             try
             {
                 foreach (var (key, value) in project.Drawing(name).Info) plate.Info.TryAdd(key, value);
