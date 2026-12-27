@@ -574,7 +574,7 @@ internal sealed partial class MainWindow
         foreach (var item in Arranging()) arrangeMenu.Items.Add(item);
         arrange.Flyout = arrangeMenu;
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new(12, 4, 12, 4) };
+        var actions = new StackPanel { Spacing = 4, Padding = new(8) };
         actions.Children.Add(Action("Save template", () => Keep()));
         actions.Children.Add(Action("Use on this sheet", () =>
         {
@@ -604,20 +604,34 @@ internal sealed partial class MainWindow
         actions.Children.Add(Action("Delete item", Discard));
         actions.Children.Add(Action("Fit view", host.Fit));
         actions.Children.Add(Action("Clear reference lines", () => { guides = []; Show(); }));
-        actions.Children.Add(said);
+        foreach (var item in actions.Children.OfType<Control>()) item.HorizontalAlignment = HorizontalAlignment.Stretch;
+        // They stand in a pane on the right of the canvas, which opens under the pointer as the sheet's does.
+        var section = new PaneSection("settings", "Title block", Pane.Section("settings", "Title block", actions, true));
+        var pane = new AutoPane(Pane.Edge(new ScrollViewer { Content = section.Body }), [section], false);
+        said.Padding = new(12, 4, 12, 4);
 
-        var body = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) };
+        var body = new Grid();
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        foreach (var columnWidth in new[] { new GridLength(300), new GridLength(240), new GridLength(1, GridUnitType.Star) })
-            body.ColumnDefinitions.Add(new() { Width = columnWidth });
-        var first = new ScrollViewer { Content = Column(names, name, layout, width, height, palette, list, order) };
-        var second = new ScrollViewer { Content = Column(field, kind, label, words, size, bold, foot, fill, stroke, weight, front, fromRight, fromFoot, wide, tall) };
-        Grid.SetColumn(second, 1);
-        Grid.SetColumn(host, 2);
-        Grid.SetRow(actions, 1);
-        Grid.SetColumnSpan(actions, 3);
-        foreach (var part in new FrameworkElement[] { first, second, host, actions }) body.Children.Add(part);
+        // The canvas has the whole width; what is set and picked stands in a pane on the left, one part at a time.
+        PaneSection Part(string icon, string title, FrameworkElement content, bool open) => new(icon, title, Pane.Section(icon, title, content, open));
+        var template = Part("settings", "Template", Column(names, name, layout, width, height), true);
+        var things = Part("floorplan", "Items", Column(palette, list, order), false);
+        var chosenItem = Part("list", "Selected item", Column(field, kind, label, words, size, bold, foot, fill, stroke, weight, front, fromRight, fromFoot, wide, tall), false);
+        var parts = new StackPanel();
+        foreach (var part in new[] { template, things, chosenItem }) parts.Children.Add(part.Body);
+        var leftSurface = Pane.Edge(new ScrollViewer { Content = parts });
+        leftSurface.Width = 288;
+        var left = new AutoPane(leftSurface, [template, things, chosenItem], true);
+        // Clear of the ruler down the side.
+        left.Margin = new(20, 0, 0, 0);
+        // Choosing on the canvas makes the pane ready at the item's own part; it still opens only under the pointer.
+        host.Selected += () => { if (host.Selection.Count > 0) chosenItem.Body.IsExpanded = true; };
+        // The pane stays while something is carried out of it.
+        palette.DragItemsStarting += (_, _) => left.Hold(things);
+        palette.DragItemsCompleted += (_, _) => left.Hold(null);
+        Grid.SetRow(said, 1);
+        foreach (var part in new FrameworkElement[] { host, left, pane, said }) body.Children.Add(part);
         // A box being typed in keeps these keys for its own words.
         body.KeyDown += (_, args) =>
         {

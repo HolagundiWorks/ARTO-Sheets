@@ -231,7 +231,7 @@ internal sealed partial class PlateSurface : Grid
         if (fit)
         {
             var area = Composer.PlateArea(template, Frame);
-            zoom = Math.Clamp(Math.Min((wide - Ruler - 40) / area.Width, (high - Ruler - 40) / area.Height), 0.2f, 20);
+            zoom = Math.Clamp(Math.Min((wide - Ruler - 120) / area.Width, (high - Ruler - 40) / area.Height), 0.2f, 20);
             (left, top) = (Ruler + (wide - Ruler) / 2 - area.MidX * zoom, Ruler + (high - Ruler) / 2 - area.MidY * zoom);
             fit = false;
         }

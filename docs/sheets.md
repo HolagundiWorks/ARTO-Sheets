@@ -36,6 +36,8 @@ The canvas shows the block alone between two millimetre rulers, counted from the
 
 - Drag an item from the list onto the block. Dragging a row of a strip turns its rows into free boxes.
 - Click chooses; Ctrl or Shift+click adds or removes; a box drawn over empty canvas chooses what it touches.
+- A pane on the left holds the template, the items to add and the chosen item\'s settings; one on the right holds the
+  commands. Both open under the pointer.
 - **Arrange**, also on the right button, brings to front, sends to back, aligns, distributes, duplicates (Ctrl+D) and
   deletes (Del). **Align to** chooses the selection, the item chosen first or the block; one item alone is aligned to
   the block.
