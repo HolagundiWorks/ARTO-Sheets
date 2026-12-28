@@ -1,6 +1,9 @@
 # ARTO Sheets
 
-Sheet sets for the drawings of ARTO Draft. Open a **project folder** (or type `SHEETS` in ARTO Draft): it holds the
+Sheet sets for the drawings of ARTO Draft. With ARTO Launcher installed, projects are chosen there: opened by itself, Sheets starts the launcher, and File >
+Projects does the same.
+
+Open a **project folder** (or type `SHEETS` in ARTO Draft): it holds the
 DXF drawings and the `.artodb` database that the three ARTO apps share.
 
 - **Drawing tree:** sheets by group, each with its issued revisions. A revision opens its PDF.

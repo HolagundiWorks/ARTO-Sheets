@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
         bool Some() => Open() && Chosen is not null;
 
         var file = Add("File");
-        Item(file, "Open project…", Choose, keys: "Ctrl+O", icon: "folder--open");
+        Item(file, Launcher.Path is null ? "Open project…" : "Projects (ARTO Launcher)", Choose, keys: "Ctrl+O", icon: "folder--open");
         Rule(file);
         Item(file, "New sheet", NewSheet, Project, "Ctrl+N", "document--add");
         Item(file, "Make sheet set", MakeSet, Project, icon: "document--add");

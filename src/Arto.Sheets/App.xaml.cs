@@ -8,7 +8,15 @@ public sealed partial class App : Microsoft.UI.Xaml.Application
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        window = new MainWindow(Environment.GetCommandLineArgs().Skip(1).FirstOrDefault());
+        var open = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
+        // With the launcher installed, ARTO Sheets is only ever opened on a project.
+        if (open is null && Launcher.Path is not null)
+        {
+            Launcher.Start();
+            Exit();
+            return;
+        }
+        window = new MainWindow(open);
         window.Activate();
     }
 }

@@ -131,6 +131,11 @@ internal sealed partial class MainWindow : Window
 
     private async void Choose()
     {
+        if (Launcher.Path is not null)
+        {
+            Try(Launcher.Start);
+            return;
+        }
         var picker = Owned(new FolderPicker());
         picker.FileTypeFilter.Add("*");
         if (await picker.PickSingleFolderAsync() is { } folder) Open(folder.Path);
