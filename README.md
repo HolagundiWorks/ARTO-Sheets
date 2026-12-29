@@ -32,6 +32,8 @@ To use a newer ARTO Draft engine, update the submodule, build, test and commit t
 git submodule update --remote draft
 ```
 
+Developed by Holagundi Works · [office@hcworks.in](mailto:office@hcworks.in) · Made in Hosapete 🇮🇳
+
 ## Licence
 
 Apache 2.0; see [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
